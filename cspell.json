@@ -1,0 +1,26 @@
+{
+    "version": "0.2",
+    "caseSensitive": false,
+    "dictionaries": ["custom-words"],
+    "dictionaryDefinitions": [
+        {
+            "name": "custom-words",
+            "path": "./.cspell/custom-words.txt",
+            "addWords": true
+        }
+    ],
+    "ignorePaths": [
+        "**/node_modules/**",
+        "**/dist/**",
+        "**/build/**",
+        "**/coverage/**",
+        "**/.turbo/**",
+        "**/*.tsbuildinfo",
+        "**/package.json",
+        "pnpm-lock.yaml",
+        "zzx-docs/**",
+        "zzx-rag-ai-raw/**",
+        ".devcontainer/data/**",
+        ".devcontainer/postgresql_data/**"
+    ]
+}

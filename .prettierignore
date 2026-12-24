@@ -1,0 +1,11 @@
+**/node_modules/**
+**/dist/**
+**/build/**
+**/coverage/**
+**/.turbo/**
+**/*.tsbuildinfo
+pnpm-lock.yaml
+docs/**
+rag-ai-raw/**
+.devcontainer/data/**
+.devcontainer/postgresql_data/**

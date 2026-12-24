@@ -1,0 +1,13 @@
+packages:
+  - 'apps/frontend/*'
+  - 'apps/backend/*'
+  - 'packages/*'
+
+allowBuilds:
+  esbuild: true
+
+overrides:
+  'dot-prop@>=5.0.0 <5.1.1': 5.3.0
+  'ini@<1.3.6': 1.3.8
+  'lodash@>=4.0.0 <=4.17.23': 4.18.1
+  'tmp@<0.2.6': 0.2.7

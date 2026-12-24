@@ -1,6 +1,6 @@
 # RAG AI
 
-工程初始化。工程规范与 Monorepo 布局参照妙码 Docs，技术方向参照 RAG AI raw。
+工程初始化。工程规范与 Monorepo，技术方向参照 RAG AI raw。
 
 当前版本只提供可运行、可校验的项目底座，不包含知识库、文档解析、向量检索、问答、LangChain 或业务数据库逻辑。
 
