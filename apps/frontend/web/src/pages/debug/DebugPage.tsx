@@ -1,6 +1,6 @@
-import type { KnowledgeBase, RetrievalResult } from '@zzx-rag-ai/contracts'
+import type { RetrievalResult } from '@zzx-rag-ai/contracts'
 import { Bot, History, LoaderCircle, Search } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { useState } from 'react'
 
 import { Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Input, Label, Separator } from '../../components/ui'
 import { ApiServicePanel } from '../../components/workspace/ApiServicePanel'
@@ -8,62 +8,24 @@ import { KnowledgeBaseSelector, type SelectedKnowledgeBase } from '../../compone
 import { RERANK_MODELS } from '../../components/workspace/retrieval-models'
 import { RetrievalSettingsPanel } from '../../components/workspace/RetrievalSettingsPanel'
 import { WorkspacePage } from '../../components/workspace/WorkspacePage'
+import { useKnowledgeBaseSelection } from '../../hooks/use-knowledge-base-selection'
 import { useToast } from '../../hooks/use-toast'
-import { getStoredUsername } from '../../lib/auth-session'
 import { ApiRequestError } from '../../services/api'
-import { listKnowledgeBases } from '../../services/knowledge-bases'
 import { searchKnowledgeBases } from '../../services/retrieval'
 
-const sampleQuery = '张三成绩是多少？'
-const selectedKnowledgeBasesStorageKey = () => `zzx-rag-ai:retrieval:knowledge-bases:${getStoredUsername() || 'current-user'}`
-
+const sampleQuery = '张三 成绩是多少？'
 const getErrorMessage = (error: unknown) => (error instanceof ApiRequestError ? error.message : '请求失败，请稍后重试')
-
-const readSelectedKnowledgeBases = () => {
-    try {
-        const value = JSON.parse(localStorage.getItem(selectedKnowledgeBasesStorageKey()) ?? '[]') as unknown
-        if (!Array.isArray(value)) {
-            return []
-        }
-
-        const selected: Array<{ knowledgeBaseId: number; weight: number }> = []
-        const ids = new Set<number>()
-        for (const item of value) {
-            if (!item || typeof item !== 'object') {
-                continue
-            }
-            const { knowledgeBaseId, weight } = item as { knowledgeBaseId?: unknown; weight?: unknown }
-            if (!Number.isInteger(knowledgeBaseId) || typeof weight !== 'number' || weight < 0.1 || weight > 1) {
-                continue
-            }
-            const id = knowledgeBaseId as number
-            if (!ids.has(id)) {
-                selected.push({ knowledgeBaseId: id, weight })
-                ids.add(id)
-            }
-            if (selected.length === 15) {
-                break
-            }
-        }
-        return selected
-    } catch {
-        return []
-    }
-}
-
-const persistSelectedKnowledgeBases = (selected: SelectedKnowledgeBase[]) => {
-    localStorage.setItem(
-        selectedKnowledgeBasesStorageKey(),
-        JSON.stringify(selected.map(item => ({ knowledgeBaseId: item.knowledgeBase.id, weight: item.weight })))
-    )
-}
 
 export function DebugPage() {
     const { toast } = useToast()
-    const [knowledgeBases, setKnowledgeBases] = useState<KnowledgeBase[]>([])
-    const [selectedKnowledgeBases, setSelectedKnowledgeBases] = useState<SelectedKnowledgeBase[]>([])
-    const [knowledgeBasesLoading, setKnowledgeBasesLoading] = useState(true)
-    const [knowledgeBasesError, setKnowledgeBasesError] = useState('')
+    const {
+        knowledgeBases,
+        selectedKnowledgeBases,
+        knowledgeBasesLoading,
+        knowledgeBasesError,
+        updateSelectedKnowledgeBases,
+        reloadKnowledgeBases,
+    } = useKnowledgeBaseSelection('retrieval')
     const [query, setQuery] = useState('')
     const [topK, setTopK] = useState(10)
     const [minScore, setMinScore] = useState(0)
@@ -74,33 +36,8 @@ export function DebugPage() {
     const [searching, setSearching] = useState(false)
     const [searchError, setSearchError] = useState('')
 
-    const loadKnowledgeBases = useCallback(async () => {
-        setKnowledgeBasesLoading(true)
-        setKnowledgeBasesError('')
-        try {
-            const response = await listKnowledgeBases()
-            const persisted = readSelectedKnowledgeBases()
-            const restored = persisted.flatMap(saved => {
-                const knowledgeBase = response.data.find(item => item.id === saved.knowledgeBaseId)
-                return knowledgeBase ? [{ knowledgeBase, weight: saved.weight }] : []
-            })
-            setKnowledgeBases(response.data)
-            setSelectedKnowledgeBases(restored)
-            persistSelectedKnowledgeBases(restored)
-        } catch (error) {
-            setKnowledgeBasesError(getErrorMessage(error))
-        } finally {
-            setKnowledgeBasesLoading(false)
-        }
-    }, [])
-
-    useEffect(() => {
-        void loadKnowledgeBases()
-    }, [loadKnowledgeBases])
-
     const handleKnowledgeBasesChange = (selected: SelectedKnowledgeBase[]) => {
-        setSelectedKnowledgeBases(selected)
-        persistSelectedKnowledgeBases(selected)
+        updateSelectedKnowledgeBases(selected)
         setHasSearched(false)
         setResults([])
         setSearchError('')
@@ -152,7 +89,7 @@ export function DebugPage() {
                         loading={knowledgeBasesLoading}
                         error={knowledgeBasesError}
                         onChange={handleKnowledgeBasesChange}
-                        onRetry={() => void loadKnowledgeBases()}
+                        onRetry={reloadKnowledgeBases}
                     />
 
                     <RetrievalSettingsPanel

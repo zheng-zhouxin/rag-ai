@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
-import { DocumentProcessor, EmbeddingEngine } from '@zzx-rag-ai/ai-engine'
+import { ChatEngine, DocumentProcessor, EmbeddingEngine } from '@zzx-rag-ai/ai-engine'
 
 @Module({
     providers: [
@@ -18,7 +18,20 @@ import { DocumentProcessor, EmbeddingEngine } from '@zzx-rag-ai/ai-engine'
                 })
             },
         },
+        {
+            provide: ChatEngine,
+            inject: [ConfigService],
+            useFactory: (config: ConfigService) => {
+                const apiKey = config.get<string>('OPENAI_API_KEY')
+                return new ChatEngine({
+                    ...(apiKey ? { apiKey } : {}),
+                    baseUrl: config.get<string>('OPENAI_BASE_URL', 'https://ark.cn-beijing.volces.com/api/v3'),
+                    model: config.get<string>('RAG_CHAT_MODEL', 'doubao-seed-2.1-turbo'),
+                    timeoutMs: Number(config.get('RAG_CHAT_TIMEOUT_MS', 60_000)),
+                })
+            },
+        },
     ],
-    exports: [DocumentProcessor, EmbeddingEngine],
+    exports: [ChatEngine, DocumentProcessor, EmbeddingEngine],
 })
 export class AiEngineModule {}

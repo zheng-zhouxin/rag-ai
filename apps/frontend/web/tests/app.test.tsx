@@ -12,6 +12,21 @@ const jsonResponse = (body: unknown, status = 200) =>
         headers: { 'Content-Type': 'application/json' },
     })
 
+const sseResponse = (events: Array<Record<string, unknown>>) => {
+    const encoder = new TextEncoder()
+    return new Response(
+        new ReadableStream({
+            start(controller) {
+                events.forEach(event => {
+                    controller.enqueue(encoder.encode(`event: ${event.type}\r\ndata: ${JSON.stringify(event)}\r\n\r\n`))
+                })
+                controller.close()
+            },
+        }),
+        { headers: { 'Content-Type': 'text/event-stream' } }
+    )
+}
+
 const initialKnowledgeBase = {
     id: 1,
     name: '张三',
@@ -221,6 +236,36 @@ describe('App', () => {
                     },
                     success: true,
                 })
+            }
+            if (url.endsWith('/api/knowledge-qa/chat/stream') && method === 'POST') {
+                return sseResponse([
+                    {
+                        type: 'retrieval',
+                        query: requestBody?.query,
+                        sources: [
+                            {
+                                chunkId: 11,
+                                knowledgeBaseId: 1,
+                                knowledgeBaseName: '张三',
+                                documentId: 1,
+                                sourceName: '成绩资料.md',
+                                content: '学生姓名: 张三\n成绩: 100',
+                                score: 0.99,
+                                metadata: {},
+                            },
+                        ],
+                    },
+                    { type: 'reasoning_delta', content: '先定位成绩资料，再核对学员姓名和成绩字段。' },
+                    { type: 'answer_delta', content: '张三 的成绩是 100 分。[资料1]' },
+                    {
+                        type: 'done',
+                        stats: {
+                            durationMs: 8570,
+                            inputTokens: 1706,
+                            outputTokens: 444,
+                        },
+                    },
+                ])
             }
             return jsonResponse({ error: 'Not Found', message: '接口不存在', statusCode: 404 }, 404)
         })
@@ -663,14 +708,25 @@ describe('App', () => {
         expect(screen.getByRole('button', { name: '检索' })).toBeEnabled()
     })
 
-    it('知识问答页按聊天消息列表展示并支持本地提问', () => {
+    it('知识问答页检索所选知识库并展示模型回答与引用资料', async () => {
         localStorage.setItem('token', 'mock-token')
         window.history.pushState({}, '', '/qa')
         render(<App />)
 
         expect(screen.getByRole('heading', { name: '知识问答' })).toBeInTheDocument()
-        expect(screen.getByText('根据知识库中的 student.csv，张三 的成绩是 100 分。')).toBeInTheDocument()
+        expect(await screen.findByText('添加需要参与检索的知识库')).toBeInTheDocument()
+        expect(screen.getByText('开始知识问答')).toBeInTheDocument()
         expect(screen.getByRole('link', { name: '知识问答' })).toHaveAttribute('data-active', 'true')
+
+        fireEvent.click(screen.getByRole('button', { name: '添加' }))
+        const knowledgeBaseDialog = screen.getByRole('dialog')
+        fireEvent.click(within(knowledgeBaseDialog).getByRole('button', { name: /张三/ }))
+        fireEvent.click(within(knowledgeBaseDialog).getByRole('button', { name: '添加所选知识库' }))
+        expect(screen.getByText('权重 1.0')).toBeInTheDocument()
+
+        const topKInput = screen.getByLabelText('最大召回数量', { selector: 'input' })
+        fireEvent.change(topKInput, { target: { value: '5' } })
+        expect(topKInput).toHaveValue(5)
 
         const rerankSwitch = screen.getByRole('switch', { name: '混排模型' })
         expect(screen.queryByRole('combobox', { name: '选择混排模型' })).not.toBeInTheDocument()
@@ -686,10 +742,36 @@ describe('App', () => {
         expect(screen.getByText('/api/service-calls/knowledge-qa/chat')).toBeInTheDocument()
         fireEvent.click(screen.getByRole('button', { name: '关闭' }))
 
-        fireEvent.change(screen.getByRole('textbox', { name: '提问内容' }), { target: { value: 'alice 的成绩是多少？' } })
-        fireEvent.click(screen.getByRole('button', { name: '发送问题' }))
+        const questionInput = screen.getByRole('textbox', { name: '提问内容' })
+        fireEvent.change(questionInput, { target: { value: '张三 的成绩是多少？' } })
+        fireEvent.keyDown(questionInput, { key: 'Enter', code: 'Enter' })
 
-        expect(screen.getByText('alice 的成绩是多少？')).toBeInTheDocument()
-        expect(screen.getByText('我会根据当前知识库中的文档检索相关内容，并返回可追溯的回答。')).toBeInTheDocument()
+        expect(screen.getAllByText('张三 的成绩是多少？')).toHaveLength(2)
+        expect(await screen.findByText('张三 的成绩是 100 分。')).toBeInTheDocument()
+        expect(screen.getByText('知识库搜索')).toBeInTheDocument()
+        expect(screen.getByText('命中 1 条')).toBeInTheDocument()
+        expect(screen.getByText('深度思考')).toBeInTheDocument()
+        fireEvent.click(screen.getByText('知识库搜索'))
+        expect(screen.getByText('检索结果（1）')).toBeInTheDocument()
+        fireEvent.click(screen.getByText('深度思考'))
+        expect(screen.getByText('先定位成绩资料，再核对学员姓名和成绩字段。')).toBeInTheDocument()
+        expect(screen.getByText('耗时：8.57s')).toBeInTheDocument()
+        expect(screen.getByText('输入 Tokens：1706')).toBeInTheDocument()
+        expect(screen.getByText('输出 Tokens：444')).toBeInTheDocument()
+        fireEvent.click(screen.getByRole('button', { name: '展开成绩资料.md' }))
+        expect(screen.getByText(/学生姓名: 张三/)).toBeInTheDocument()
+
+        const knowledgeQaRequest = fetchMock.mock.calls.find(
+            ([input, init]) => String(input).endsWith('/api/knowledge-qa/chat/stream') && init?.method === 'POST'
+        )
+        expect(JSON.parse(String(knowledgeQaRequest?.[1]?.body))).toEqual({
+            query: '张三 的成绩是多少？',
+            knowledgeBases: [{ knowledgeBaseId: 1, weight: 1 }],
+            topK: 5,
+            minScore: 0,
+            denseWeight: 0.5,
+            rerank: true,
+            rerankModel: 'doubao-rerank',
+        })
     })
 })

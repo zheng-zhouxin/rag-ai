@@ -132,6 +132,44 @@ export type RetrievalSearchResponse = ApiSuccess<{
     results: RetrievalResult[]
 }>
 
+export type KnowledgeQaInput = RetrievalSearchInput
+
+export type KnowledgeQaResponse = ApiSuccess<{
+    query: string
+    answer: string
+    sources: RetrievalResult[]
+    params: RetrievalSearchInput
+}>
+
+export type KnowledgeQaStats = {
+    durationMs: number
+    inputTokens: number | null
+    outputTokens: number | null
+}
+
+export type KnowledgeQaStreamEvent =
+    | {
+          type: 'retrieval'
+          query: string
+          sources: RetrievalResult[]
+      }
+    | {
+          type: 'reasoning_delta'
+          content: string
+      }
+    | {
+          type: 'answer_delta'
+          content: string
+      }
+    | {
+          type: 'done'
+          stats: KnowledgeQaStats
+      }
+    | {
+          type: 'error'
+          message: string
+      }
+
 export type ApiErrorResponse = {
     error: string
     message: string | string[]

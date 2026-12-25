@@ -23,6 +23,7 @@
         "@langchain/core": "^1.2.4",
         "@langchain/openai": "^1.5.5",
         "@langchain/textsplitters": "^1.0.1",
+        "@zzx-rag-ai/contracts": "workspace:*",
         "d3-dsv": "^3.0.1",
         "mammoth": "^1.12.0",
         "pdf-parse": "^2.4.5",

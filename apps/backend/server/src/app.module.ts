@@ -6,6 +6,7 @@ import { AppController } from './app.controller.js'
 import { AuthModule } from './modules/auth/auth.module.js'
 import { DocumentModule } from './modules/document/document.module.js'
 import { KnowledgeBaseModule } from './modules/knowledge-base/knowledge-base.module.js'
+import { KnowledgeQaModule } from './modules/knowledge-qa/knowledge-qa.module.js'
 import { RetrievalModule } from './modules/retrieval/retrieval.module.js'
 import { UserModule } from './modules/user/user.module.js'
 
@@ -30,6 +31,7 @@ import { UserModule } from './modules/user/user.module.js'
         KnowledgeBaseModule,
         DocumentModule,
         RetrievalModule,
+        KnowledgeQaModule,
     ],
     controllers: [AppController],
 })

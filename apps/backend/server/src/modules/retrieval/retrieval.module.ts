@@ -11,5 +11,6 @@ import { RetrievalService } from './retrieval.service.js'
     imports: [TypeOrmModule.forFeature([ChunkEntity, KnowledgeBaseEntity]), AiEngineModule],
     controllers: [RetrievalController],
     providers: [RetrievalService],
+    exports: [RetrievalService],
 })
 export class RetrievalModule {}
