@@ -1,11 +1,26 @@
 import 'multer'
 
-import { Body, Controller, Get, Inject, Param, ParseIntPipe, Post, Request, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common'
+import {
+    Body,
+    Controller,
+    Delete,
+    Get,
+    Inject,
+    Param,
+    ParseIntPipe,
+    Patch,
+    Post,
+    Request,
+    UploadedFile,
+    UseGuards,
+    UseInterceptors,
+} from '@nestjs/common'
 import { FileInterceptor } from '@nestjs/platform-express'
-import type { AuthUser } from '@zzx-rag-ai/contracts'
+import type { AuthUser, ChunkResponse, DeleteChunkResponse, DeleteDocumentResponse } from '@zzx-rag-ai/contracts'
 
 import { JwtAuthGuard } from '../auth/auth.guards.js'
 import { DocumentService } from './document.service.js'
+import { UpdateChunkEnabledDto } from './dto/update-chunk-enabled.dto.js'
 import { UploadDocumentDto } from './dto/upload-document.dto.js'
 
 type AuthenticatedRequest = { user: AuthUser }
@@ -31,8 +46,45 @@ export class DocumentController {
         return this.documentService.uploadDocument(request.user, knowledgeBaseId, file, options)
     }
 
+    @Post('documents/:documentId/process')
+    processDocument(
+        @Request() request: AuthenticatedRequest,
+        @Param('knowledgeBaseId', ParseIntPipe) knowledgeBaseId: number,
+        @Param('documentId', ParseIntPipe) documentId: number
+    ) {
+        return this.documentService.processDocument(request.user, knowledgeBaseId, documentId)
+    }
+
+    @Delete('documents/:documentId')
+    async deleteDocument(
+        @Request() request: AuthenticatedRequest,
+        @Param('knowledgeBaseId', ParseIntPipe) knowledgeBaseId: number,
+        @Param('documentId', ParseIntPipe) documentId: number
+    ): Promise<DeleteDocumentResponse> {
+        return { data: await this.documentService.deleteDocument(request.user, knowledgeBaseId, documentId), success: true }
+    }
+
     @Get('chunks')
     listChunks(@Request() request: AuthenticatedRequest, @Param('knowledgeBaseId', ParseIntPipe) knowledgeBaseId: number) {
         return this.documentService.listChunks(request.user, knowledgeBaseId)
+    }
+
+    @Patch('chunks/:chunkId/enabled')
+    async updateChunkEnabled(
+        @Request() request: AuthenticatedRequest,
+        @Param('knowledgeBaseId', ParseIntPipe) knowledgeBaseId: number,
+        @Param('chunkId', ParseIntPipe) chunkId: number,
+        @Body() body: UpdateChunkEnabledDto
+    ): Promise<ChunkResponse> {
+        return { data: await this.documentService.updateChunkEnabled(request.user, knowledgeBaseId, chunkId, body.enabled), success: true }
+    }
+
+    @Delete('chunks/:chunkId')
+    async deleteChunk(
+        @Request() request: AuthenticatedRequest,
+        @Param('knowledgeBaseId', ParseIntPipe) knowledgeBaseId: number,
+        @Param('chunkId', ParseIntPipe) chunkId: number
+    ): Promise<DeleteChunkResponse> {
+        return { data: await this.documentService.deleteChunk(request.user, knowledgeBaseId, chunkId), success: true }
     }
 }

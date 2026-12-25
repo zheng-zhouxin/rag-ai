@@ -28,7 +28,7 @@ export class DocumentEntity {
     fileSize!: number
 
     @Column({ type: 'varchar', length: 20, default: 'pending' })
-    status!: 'pending' | 'processing' | 'completed' | 'failed'
+    status!: 'pending' | 'processing' | 'chunked' | 'completed' | 'failed'
 
     @Column({ name: 'strategy', type: 'varchar', length: 30 })
     strategy!: 'intelligent' | 'length' | 'page' | 'heading'

@@ -1,29 +1,28 @@
-import type { ChunkItem } from '@zzx-rag-ai/contracts'
-import { AlertCircle, Grid2X2, List, LoaderCircle, Search } from 'lucide-react'
+import type { ChunkItem, DocumentItem } from '@zzx-rag-ai/contracts'
+import { AlertCircle, FileText, LoaderCircle, Search, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 
 import {
-    Badge,
-    Card,
-    CardContent,
-    CardDescription,
-    CardHeader,
-    CardTitle,
+    Button,
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
     Input,
-    Table,
-    TableBody,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow,
-    ToggleGroup,
-    ToggleGroupItem,
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+    Switch,
 } from '../../components/ui'
+import { useToast } from '../../hooks/use-toast'
 import { useKnowledgeBaseContext } from '../../layouts/knowledge-base-context'
 import { ApiRequestError } from '../../services/api'
-import { listChunks } from '../../services/documents'
-
-type ChunkView = 'card' | 'table'
+import { deleteChunk, listChunks, listDocuments, updateChunkEnabled } from '../../services/documents'
 
 const formatDateTime = (value: string) =>
     new Intl.DateTimeFormat('zh-CN', {
@@ -38,18 +37,25 @@ const formatDateTime = (value: string) =>
 export function ChunksPage() {
     const { knowledgeBase } = useKnowledgeBaseContext()
     const [chunks, setChunks] = useState<ChunkItem[]>([])
+    const [documents, setDocuments] = useState<DocumentItem[]>([])
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState('')
     const [keyword, setKeyword] = useState('')
-    const [view, setView] = useState<ChunkView>('card')
+    const [deleteTarget, setDeleteTarget] = useState<ChunkItem | null>(null)
+    const [deleting, setDeleting] = useState(false)
+    const [updatingChunkId, setUpdatingChunkId] = useState<number | null>(null)
+    const [searchParams, setSearchParams] = useSearchParams()
+    const documentId = searchParams.get('documentId') ?? 'all'
+    const { toast } = useToast()
 
     useEffect(() => {
         let active = true
 
-        void listChunks(knowledgeBase.id)
-            .then(response => {
+        void Promise.all([listChunks(knowledgeBase.id), listDocuments(knowledgeBase.id)])
+            .then(([chunkResponse, documentResponse]) => {
                 if (active) {
-                    setChunks(response.data)
+                    setChunks(chunkResponse.data)
+                    setDocuments(documentResponse.data)
                     setError('')
                 }
             })
@@ -69,24 +75,84 @@ export function ChunksPage() {
         }
     }, [knowledgeBase.id])
 
+    const documentOptions = useMemo(() => [...documents].sort((left, right) => left.name.localeCompare(right.name, 'zh-CN')), [documents])
+
     const filteredChunks = useMemo(() => {
         const normalizedKeyword = keyword.trim().toLowerCase()
 
-        return chunks.filter(chunk => !normalizedKeyword || String(chunk.id).includes(normalizedKeyword))
-    }, [chunks, keyword])
+        return chunks.filter(
+            chunk =>
+                (documentId === 'all' || chunk.documentId === Number(documentId)) &&
+                (!normalizedKeyword || String(chunk.id).includes(normalizedKeyword))
+        )
+    }, [chunks, documentId, keyword])
 
-    const handleViewChange = (nextView: string) => {
-        if (nextView === 'card' || nextView === 'table') {
-            setView(nextView)
+    const handleDocumentChange = (value: string) => {
+        if (value === 'all') {
+            setSearchParams({}, { replace: true })
+        } else {
+            setSearchParams({ documentId: value }, { replace: true })
+        }
+    }
+
+    const handleDelete = async () => {
+        if (!deleteTarget) {
+            return
+        }
+
+        setDeleting(true)
+        try {
+            await deleteChunk(knowledgeBase.id, deleteTarget.id)
+            setChunks(current => current.filter(chunk => chunk.id !== deleteTarget.id))
+            toast({ variant: 'success', title: '切片已删除', description: `切片 #${deleteTarget.chunkNo + 1} 已从列表中移除。` })
+            setDeleteTarget(null)
+        } catch (requestError) {
+            toast({
+                variant: 'destructive',
+                title: '删除失败',
+                description: requestError instanceof ApiRequestError ? requestError.message : '切片删除失败',
+            })
+        } finally {
+            setDeleting(false)
+        }
+    }
+
+    const handleEnabledChange = async (chunk: ChunkItem, enabled: boolean) => {
+        setUpdatingChunkId(chunk.id)
+        try {
+            const response = await updateChunkEnabled(knowledgeBase.id, chunk.id, enabled)
+            setChunks(current => current.map(item => (item.id === response.data.id ? response.data : item)))
+        } catch (requestError) {
+            toast({
+                variant: 'destructive',
+                title: '更新失败',
+                description: requestError instanceof ApiRequestError ? requestError.message : '切片启用状态更新失败',
+            })
+        } finally {
+            setUpdatingChunkId(null)
         }
     }
 
     return (
-        <div className="grid gap-6">
+        <div className="grid min-w-0 gap-6">
             <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-                <span className="text-sm text-muted-foreground">共 {chunks.length} 个切片</span>
+                <span className="text-sm text-muted-foreground">共 {filteredChunks.length} 个切片</span>
 
-                <div className="grid w-full gap-2 sm:grid-cols-[minmax(0,1fr)_auto] xl:w-auto xl:grid-cols-[16rem_auto]">
+                <div className="grid w-full gap-2 sm:grid-cols-2 xl:w-auto xl:grid-cols-[14rem_16rem]">
+                    <Select value={documentId} onValueChange={handleDocumentChange}>
+                        <SelectTrigger aria-label="筛选文档" className="min-w-0">
+                            <SelectValue placeholder="筛选文档" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="all">全部文档</SelectItem>
+                            {documentOptions.map(document => (
+                                <SelectItem key={document.id} value={String(document.id)}>
+                                    {document.name}
+                                </SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
+
                     <div className="relative min-w-0">
                         <Search className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground" />
                         <Input
@@ -97,90 +163,87 @@ export function ChunksPage() {
                             className="pl-9"
                         />
                     </div>
-
-                    <ToggleGroup type="single" value={view} onValueChange={handleViewChange} variant="outline" aria-label="切片展示方式">
-                        <ToggleGroupItem value="card" aria-label="卡片视图" title="卡片视图">
-                            <Grid2X2 />
-                        </ToggleGroupItem>
-                        <ToggleGroupItem value="table" aria-label="表格视图" title="表格视图">
-                            <List />
-                        </ToggleGroupItem>
-                    </ToggleGroup>
                 </div>
             </div>
 
             {loading ? (
-                <Card>
-                    <CardContent className="flex min-h-32 items-center justify-center gap-2 text-sm text-muted-foreground">
-                        <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
-                        正在加载切片
-                    </CardContent>
-                </Card>
+                <div className="flex min-h-32 items-center justify-center gap-2 rounded-lg border text-sm text-muted-foreground">
+                    <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
+                    正在加载切片
+                </div>
             ) : error ? (
-                <Card>
-                    <CardContent className="flex min-h-32 items-center justify-center gap-2 text-sm text-destructive">
-                        <AlertCircle className="size-4" aria-hidden="true" />
-                        {error}
-                    </CardContent>
-                </Card>
+                <div className="flex min-h-32 items-center justify-center gap-2 rounded-lg border text-sm text-destructive">
+                    <AlertCircle className="size-4" aria-hidden="true" />
+                    {error}
+                </div>
             ) : filteredChunks.length === 0 ? (
-                <Card>
-                    <CardContent className="py-10 text-center text-sm text-muted-foreground">未找到匹配的切片</CardContent>
-                </Card>
-            ) : view === 'card' ? (
-                <div className="grid gap-4 xl:grid-cols-2">
+                <div className="rounded-lg border py-10 text-center text-sm text-muted-foreground">未找到匹配的切片</div>
+            ) : (
+                <div role="list" aria-label="切片列表" className="min-w-0 overflow-hidden rounded-lg border bg-background">
                     {filteredChunks.map(chunk => (
-                        <Card key={chunk.id}>
-                            <CardHeader className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3">
-                                <Badge variant="secondary">#{chunk.chunkNo + 1}</Badge>
-                                <CardTitle className="truncate text-sm">{chunk.id}</CardTitle>
-                            </CardHeader>
-                            <CardContent className="grid gap-4">
-                                <div className="min-h-24 whitespace-pre-wrap break-words rounded-md bg-muted p-4 text-sm leading-6">
-                                    {chunk.content}
+                        <article key={chunk.id} role="listitem" className="group grid min-w-0 gap-3 border-b p-3 last:border-b-0 sm:p-4">
+                            <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                                <div className="flex min-w-0 flex-wrap items-center gap-2.5 text-xs">
+                                    <span className="font-medium">{chunk.chunkNo + 1}</span>
+                                    <span className="h-3 w-px bg-border" aria-hidden="true" />
+                                    <span className="text-muted-foreground">{chunk.charCount} 个字符</span>
                                 </div>
-                                <CardDescription className="flex flex-wrap gap-x-4 gap-y-2 text-xs">
-                                    <span>{chunk.sourceName}</span>
-                                    <span>{chunk.charCount} 个字符</span>
-                                    <span>{chunk.embedded ? '已向量化' : '未向量化'}</span>
-                                    <span>更新于 {formatDateTime(chunk.updatedAt)}</span>
-                                </CardDescription>
-                            </CardContent>
-                        </Card>
+                                <div className="flex shrink-0 items-center gap-2 rounded-md border bg-background p-0.5 opacity-100 shadow-sm transition-opacity sm:pointer-events-none sm:opacity-0 sm:group-hover:pointer-events-auto sm:group-hover:opacity-100 sm:group-focus-within:pointer-events-auto sm:group-focus-within:opacity-100">
+                                    <label className="flex items-center px-1.5">
+                                        <Switch
+                                            checked={chunk.enabled}
+                                            disabled={updatingChunkId === chunk.id}
+                                            aria-label={`启用切片 ${chunk.id}`}
+                                            onCheckedChange={enabled => void handleEnabledChange(chunk, enabled)}
+                                        />
+                                    </label>
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="sm"
+                                        className="h-7 gap-1 px-2 text-destructive hover:text-destructive [&_svg]:size-3.5"
+                                        aria-label={`删除切片 ${chunk.id}`}
+                                        onClick={() => setDeleteTarget(chunk)}
+                                    >
+                                        <Trash2 aria-hidden="true" />
+                                        删除
+                                    </Button>
+                                </div>
+                            </div>
+
+                            <p className="min-w-0 whitespace-pre-wrap break-all text-xs leading-5 text-foreground">{chunk.content}</p>
+
+                            <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted-foreground">
+                                <span className="inline-flex min-w-0 items-center gap-1.5 break-all">
+                                    <FileText className="size-3.5 shrink-0" aria-hidden="true" />
+                                    {chunk.sourceName}
+                                </span>
+                                <span>文档 ID {chunk.documentId}</span>
+                                <span>切片 ID {chunk.id}</span>
+                                <span>更新于 {formatDateTime(chunk.updatedAt)}</span>
+                            </div>
+                        </article>
                     ))}
                 </div>
-            ) : (
-                <Card className="overflow-hidden py-0">
-                    <Table>
-                        <TableHeader>
-                            <TableRow>
-                                <TableHead>编号</TableHead>
-                                <TableHead>切片 ID</TableHead>
-                                <TableHead>内容</TableHead>
-                                <TableHead>来源</TableHead>
-                                <TableHead>字符数</TableHead>
-                                <TableHead>向量化</TableHead>
-                                <TableHead>更新时间</TableHead>
-                            </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                            {filteredChunks.map(chunk => (
-                                <TableRow key={chunk.id}>
-                                    <TableCell>
-                                        <Badge variant="secondary">#{chunk.chunkNo + 1}</Badge>
-                                    </TableCell>
-                                    <TableCell className="font-medium">{chunk.id}</TableCell>
-                                    <TableCell className="min-w-64 whitespace-pre-wrap leading-6">{chunk.content}</TableCell>
-                                    <TableCell>{chunk.sourceName}</TableCell>
-                                    <TableCell>{chunk.charCount}</TableCell>
-                                    <TableCell>{chunk.embedded ? '已完成' : '未完成'}</TableCell>
-                                    <TableCell>{formatDateTime(chunk.updatedAt)}</TableCell>
-                                </TableRow>
-                            ))}
-                        </TableBody>
-                    </Table>
-                </Card>
             )}
+
+            <Dialog open={Boolean(deleteTarget)} onOpenChange={open => !open && !deleting && setDeleteTarget(null)}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>删除切片</DialogTitle>
+                        <DialogDescription>确定删除切片 #{(deleteTarget?.chunkNo ?? 0) + 1} 吗？该操作无法撤销。</DialogDescription>
+                    </DialogHeader>
+                    <DialogFooter>
+                        <Button type="button" variant="outline" disabled={deleting} onClick={() => setDeleteTarget(null)}>
+                            取消
+                        </Button>
+                        <Button type="button" variant="destructive" disabled={deleting} onClick={() => void handleDelete()}>
+                            {deleting && <LoaderCircle className="animate-spin" aria-hidden="true" />}
+                            确认删除
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
         </div>
     )
 }

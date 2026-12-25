@@ -7,7 +7,7 @@ import { Button, Input, Label } from '../../components/ui'
 import { useToast } from '../../hooks/use-toast'
 import { useKnowledgeBaseContext } from '../../layouts/knowledge-base-context'
 import { ApiRequestError } from '../../services/api'
-import { uploadDocument } from '../../services/documents'
+import { processDocument, uploadDocument } from '../../services/documents'
 import { ChunkStrategySelector } from './ChunkStrategySelector'
 import { acceptedDocumentTypes, type ChunkStrategy, supportedDocumentExtensions } from './document-model'
 
@@ -68,17 +68,18 @@ export function UploadDocumentPage() {
         setIsSubmitting(true)
         setUploadError('')
         try {
-            await uploadDocument(knowledgeBase.id, file, {
+            const uploadResponse = await uploadDocument(knowledgeBase.id, file, {
                 strategy,
                 chunkSize: normalizedChunkSize,
                 chunkOverlap: normalizedChunkOverlap,
             })
-            toast({ variant: 'success', title: '文档上传成功', description: `${file.name} 已保存，等待后续处理。` })
+            await processDocument(knowledgeBase.id, uploadResponse.data.id)
+            toast({ variant: 'success', title: '文档切分完成', description: `${file.name} 已完成上传、加载和切片。` })
             void navigate(documentsPath)
         } catch (requestError) {
-            const message = requestError instanceof ApiRequestError ? requestError.message : '文档上传失败，请稍后重试'
+            const message = requestError instanceof ApiRequestError ? requestError.message : '文档导入失败，请稍后重试'
             setUploadError(message)
-            toast({ variant: 'destructive', title: '文档上传失败', description: message })
+            toast({ variant: 'destructive', title: '文档导入失败', description: message })
         } finally {
             setIsSubmitting(false)
         }
@@ -205,7 +206,7 @@ export function UploadDocumentPage() {
                     <Link to={documentsPath}>取消</Link>
                 </Button>
                 <Button type="button" disabled={!file || isSubmitting} onClick={() => void handleComplete()}>
-                    {isSubmitting ? '上传中...' : '完成'}
+                    {isSubmitting ? '处理中...' : '完成'}
                 </Button>
             </div>
         </div>

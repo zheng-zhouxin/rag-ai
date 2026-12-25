@@ -4,6 +4,7 @@
     "private": true,
     "type": "module",
     "scripts": {
+        "predev": "pnpm --filter @zzx-rag-ai/ai-engine build",
         "dev": "tsx watch src/main.ts",
         "build": "tsc -p tsconfig.json",
         "start": "node dist/main.js",
@@ -12,6 +13,7 @@
         "clean": "rimraf dist"
     },
     "dependencies": {
+        "@zzx-rag-ai/ai-engine": "workspace:*",
         "@zzx-rag-ai/contracts": "workspace:*",
         "@nestjs/common": "^11.1.9",
         "@nestjs/config": "^4.0.4",

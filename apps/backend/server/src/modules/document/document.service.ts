@@ -4,9 +4,10 @@ import { randomUUID } from 'node:crypto'
 import { mkdir, unlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
-import { BadRequestException, Inject, Injectable } from '@nestjs/common'
+import { BadRequestException, ConflictException, Inject, Injectable, InternalServerErrorException, NotFoundException } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { InjectRepository } from '@nestjs/typeorm'
+import { AiEngineError, DocumentProcessor } from '@zzx-rag-ai/ai-engine'
 import type { AuthUser, ChunkItem, ChunkListResponse, DocumentItem, DocumentListResponse, DocumentResponse } from '@zzx-rag-ai/contracts'
 import { Repository } from 'typeorm'
 
@@ -31,6 +32,18 @@ const supportedExtensions = new Set([
     '.xlsx',
 ])
 
+const normalizeUploadedFileName = (fileName: string) => {
+    if ([...fileName].some(character => character.charCodeAt(0) > 255)) {
+        return fileName
+    }
+
+    try {
+        return new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(fileName, character => character.charCodeAt(0)))
+    } catch {
+        return fileName
+    }
+}
+
 @Injectable()
 export class DocumentService {
     constructor(
@@ -43,7 +56,9 @@ export class DocumentService {
         @Inject(KnowledgeBaseService)
         private readonly knowledgeBaseService: KnowledgeBaseService,
         @Inject(ConfigService)
-        private readonly config: ConfigService
+        private readonly config: ConfigService,
+        @Inject(DocumentProcessor)
+        private readonly processor: DocumentProcessor
     ) {}
 
     async listDocuments(user: AuthUser, knowledgeBaseId: number): Promise<DocumentListResponse> {
@@ -75,7 +90,8 @@ export class DocumentService {
             throw new BadRequestException('请选择需要上传的文档')
         }
 
-        const extension = path.extname(file.originalname).toLowerCase()
+        const fileName = normalizeUploadedFileName(file.originalname)
+        const extension = path.extname(fileName).toLowerCase()
         if (!supportedExtensions.has(extension)) {
             throw new BadRequestException('暂不支持该文件格式，请上传 PDF、图片、Excel、Word 或 Markdown 文件')
         }
@@ -93,7 +109,7 @@ export class DocumentService {
             document = await this.documentRepository.save(
                 this.documentRepository.create({
                     knowledgeBaseId,
-                    name: file.originalname,
+                    name: fileName,
                     storagePath,
                     mimeType: file.mimetype,
                     fileSize: file.size,
@@ -114,6 +130,110 @@ export class DocumentService {
         return { data: this.toDocumentItem(document), success: true }
     }
 
+    async processDocument(user: AuthUser, knowledgeBaseId: number, documentId: number): Promise<DocumentResponse> {
+        await this.knowledgeBaseService.find(user.id, knowledgeBaseId)
+        const document = await this.documentRepository.findOneBy({ id: documentId, knowledgeBaseId })
+        if (!document) {
+            throw new NotFoundException('文档不存在')
+        }
+        if (document.status === 'processing') {
+            throw new ConflictException('文档正在处理中')
+        }
+        if (document.status === 'chunked' || document.status === 'completed') {
+            throw new ConflictException('文档已完成切分')
+        }
+
+        document.status = 'processing'
+        document.errorMessage = null
+        await this.documentRepository.save(document)
+
+        try {
+            const drafts = await this.processor.createChunks(document.storagePath, document.name, document.mimeType, {
+                strategy: document.strategy,
+                chunkSize: document.chunkSize,
+                chunkOverlap: document.chunkOverlap,
+            })
+            const chunks = drafts.map((draft, chunkNo) =>
+                this.chunkRepository.create({
+                    knowledgeBaseId,
+                    documentId: document.id,
+                    chunkNo,
+                    sourceName: document.name,
+                    content: draft.content,
+                    charCount: draft.content.length,
+                    embedding: null,
+                    metadata: draft.metadata,
+                })
+            )
+
+            await this.chunkRepository.delete({ documentId: document.id })
+            await this.chunkRepository.save(chunks)
+            document.status = 'chunked'
+            document.chunkCount = chunks.length
+            document.errorMessage = null
+            const chunkedDocument = await this.documentRepository.save(document)
+            await this.refreshKnowledgeBaseStats(knowledgeBaseId)
+            return { data: this.toDocumentItem(chunkedDocument), success: true }
+        } catch (error) {
+            await this.chunkRepository.delete({ documentId: document.id })
+            document.status = 'failed'
+            document.chunkCount = 0
+            document.errorMessage = error instanceof Error ? error.message : '文档切分失败'
+            await this.documentRepository.save(document)
+            await this.refreshKnowledgeBaseStats(knowledgeBaseId)
+            if (error instanceof AiEngineError) {
+                throw new BadRequestException(error.message)
+            }
+            throw new InternalServerErrorException('文档切分失败')
+        }
+    }
+
+    async deleteDocument(user: AuthUser, knowledgeBaseId: number, documentId: number): Promise<{ id: number }> {
+        await this.knowledgeBaseService.find(user.id, knowledgeBaseId)
+        const document = await this.documentRepository.findOneBy({ id: documentId, knowledgeBaseId })
+        if (!document) {
+            throw new NotFoundException('文档不存在')
+        }
+
+        const result = await this.documentRepository.delete({ id: documentId, knowledgeBaseId })
+        if (!result.affected) {
+            throw new NotFoundException('文档不存在')
+        }
+
+        await unlink(document.storagePath).catch(() => undefined)
+        await this.refreshKnowledgeBaseStats(knowledgeBaseId)
+        return { id: documentId }
+    }
+
+    async deleteChunk(user: AuthUser, knowledgeBaseId: number, chunkId: number): Promise<{ id: number }> {
+        await this.knowledgeBaseService.find(user.id, knowledgeBaseId)
+        const chunk = await this.chunkRepository.findOneBy({ id: chunkId, knowledgeBaseId })
+        if (!chunk) {
+            throw new NotFoundException('切片不存在')
+        }
+
+        const result = await this.chunkRepository.delete({ id: chunkId, knowledgeBaseId })
+        if (!result.affected) {
+            throw new NotFoundException('切片不存在')
+        }
+
+        const chunkCount = await this.chunkRepository.count({ where: { documentId: chunk.documentId } })
+        await this.documentRepository.update(chunk.documentId, { chunkCount })
+        await this.refreshKnowledgeBaseStats(knowledgeBaseId)
+        return { id: chunkId }
+    }
+
+    async updateChunkEnabled(user: AuthUser, knowledgeBaseId: number, chunkId: number, enabled: boolean): Promise<ChunkItem> {
+        await this.knowledgeBaseService.find(user.id, knowledgeBaseId)
+        const chunk = await this.chunkRepository.findOneBy({ id: chunkId, knowledgeBaseId })
+        if (!chunk) {
+            throw new NotFoundException('切片不存在')
+        }
+
+        chunk.metadata = { ...chunk.metadata, enabled }
+        return this.toChunkItem(await this.chunkRepository.save(chunk))
+    }
+
     private async refreshKnowledgeBaseStats(knowledgeBaseId: number) {
         const [documentCount, chunkCount] = await Promise.all([
             this.documentRepository.count({ where: { knowledgeBaseId } }),
@@ -126,7 +246,7 @@ export class DocumentService {
         return {
             id: document.id,
             knowledgeBaseId: document.knowledgeBaseId,
-            name: document.name,
+            name: normalizeUploadedFileName(document.name),
             status: document.status,
             strategy: document.strategy,
             chunkSize: document.chunkSize,
@@ -147,10 +267,11 @@ export class DocumentService {
             knowledgeBaseId: chunk.knowledgeBaseId,
             documentId: chunk.documentId,
             chunkNo: chunk.chunkNo,
-            sourceName: chunk.sourceName,
+            sourceName: normalizeUploadedFileName(chunk.sourceName),
             content: chunk.content,
             charCount: chunk.charCount,
             embedded: Boolean(chunk.embedding?.length),
+            enabled: chunk.metadata.enabled !== false,
             metadata: chunk.metadata,
             createdAt: chunk.createdAt.toISOString(),
             updatedAt: chunk.updatedAt.toISOString(),

@@ -1,4 +1,12 @@
-import type { ChunkListResponse, ChunkStrategy, DocumentListResponse, DocumentResponse } from '@zzx-rag-ai/contracts'
+import type {
+    ChunkListResponse,
+    ChunkResponse,
+    ChunkStrategy,
+    DeleteChunkResponse,
+    DeleteDocumentResponse,
+    DocumentListResponse,
+    DocumentResponse,
+} from '@zzx-rag-ai/contracts'
 
 import { apiRequest } from './api'
 
@@ -6,6 +14,21 @@ export const listDocuments = (knowledgeBaseId: number): Promise<DocumentListResp
     apiRequest(`/knowledge-bases/${knowledgeBaseId}/documents`)
 
 export const listChunks = (knowledgeBaseId: number): Promise<ChunkListResponse> => apiRequest(`/knowledge-bases/${knowledgeBaseId}/chunks`)
+
+export const processDocument = (knowledgeBaseId: number, documentId: number): Promise<DocumentResponse> =>
+    apiRequest(`/knowledge-bases/${knowledgeBaseId}/documents/${documentId}/process`, { method: 'POST' })
+
+export const deleteDocument = (knowledgeBaseId: number, documentId: number): Promise<DeleteDocumentResponse> =>
+    apiRequest(`/knowledge-bases/${knowledgeBaseId}/documents/${documentId}`, { method: 'DELETE' })
+
+export const deleteChunk = (knowledgeBaseId: number, chunkId: number): Promise<DeleteChunkResponse> =>
+    apiRequest(`/knowledge-bases/${knowledgeBaseId}/chunks/${chunkId}`, { method: 'DELETE' })
+
+export const updateChunkEnabled = (knowledgeBaseId: number, chunkId: number, enabled: boolean): Promise<ChunkResponse> =>
+    apiRequest(`/knowledge-bases/${knowledgeBaseId}/chunks/${chunkId}/enabled`, {
+        method: 'PATCH',
+        body: JSON.stringify({ enabled }),
+    })
 
 export const uploadDocument = (
     knowledgeBaseId: number,

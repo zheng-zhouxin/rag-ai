@@ -18,8 +18,12 @@
         "clean": "rimraf dist"
     },
     "dependencies": {
+        "@langchain/classic": "^1.0.40",
+        "@langchain/community": "^1.1.29",
+        "@langchain/core": "^1.2.4",
         "@langchain/openai": "^1.5.5",
         "@langchain/textsplitters": "^1.0.1",
+        "d3-dsv": "^3.0.1",
         "mammoth": "^1.12.0",
         "pdf-parse": "^2.4.5",
         "xlsx": "^0.18.5"

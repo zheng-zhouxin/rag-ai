@@ -54,7 +54,7 @@ export type DeleteKnowledgeBaseResponse = ApiSuccess<{ id: number }>
 
 export type ChunkStrategy = 'intelligent' | 'length' | 'page' | 'heading'
 
-export type DocumentStatus = 'pending' | 'processing' | 'completed' | 'failed'
+export type DocumentStatus = 'pending' | 'processing' | 'chunked' | 'completed' | 'failed'
 
 export type DocumentItem = {
     id: number
@@ -82,6 +82,7 @@ export type ChunkItem = {
     content: string
     charCount: number
     embedded: boolean
+    enabled: boolean
     metadata: Record<string, unknown>
     createdAt: string
     updatedAt: string
@@ -92,6 +93,12 @@ export type DocumentListResponse = ApiSuccess<DocumentItem[]>
 export type DocumentResponse = ApiSuccess<DocumentItem>
 
 export type ChunkListResponse = ApiSuccess<ChunkItem[]>
+
+export type ChunkResponse = ApiSuccess<ChunkItem>
+
+export type DeleteDocumentResponse = ApiSuccess<{ id: number }>
+
+export type DeleteChunkResponse = ApiSuccess<{ id: number }>
 
 export type ApiErrorResponse = {
     error: string

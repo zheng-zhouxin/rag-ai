@@ -1,16 +1,35 @@
-import { AlertCircle, CheckCircle2, Clock3, FileSpreadsheet, LoaderCircle, Search, Upload } from 'lucide-react'
+import { AlertCircle, CheckCircle2, Clock3, FileSpreadsheet, LoaderCircle, Search, Trash2, Upload } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 
-import { Badge, Button, Card, Input, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../components/ui'
+import {
+    Badge,
+    Button,
+    Card,
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+    Input,
+    Table,
+    TableBody,
+    TableCell,
+    TableHead,
+    TableHeader,
+    TableRow,
+} from '../../components/ui'
+import { useToast } from '../../hooks/use-toast'
 import { useKnowledgeBaseContext } from '../../layouts/knowledge-base-context'
 import { ApiRequestError } from '../../services/api'
-import { listDocuments } from '../../services/documents'
+import { deleteDocument, listDocuments } from '../../services/documents'
 import { type DocumentItem, formatLocalDateTime, getStrategyLabel } from './document-model'
 
 const statusLabels: Record<DocumentItem['status'], string> = {
     pending: '等待处理',
     processing: '处理中',
+    chunked: '切分完成',
     completed: '处理完成',
     failed: '处理失败',
 }
@@ -21,6 +40,9 @@ export function DocumentsPage() {
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState('')
     const [keyword, setKeyword] = useState('')
+    const [deleteTarget, setDeleteTarget] = useState<DocumentItem | null>(null)
+    const [deleting, setDeleting] = useState(false)
+    const { toast } = useToast()
 
     useEffect(() => {
         let active = true
@@ -53,6 +75,28 @@ export function DocumentsPage() {
 
         return documents.filter(document => document.name.toLocaleLowerCase().includes(normalizedKeyword))
     }, [documents, keyword])
+
+    const handleDelete = async () => {
+        if (!deleteTarget) {
+            return
+        }
+
+        setDeleting(true)
+        try {
+            await deleteDocument(knowledgeBase.id, deleteTarget.id)
+            setDocuments(current => current.filter(document => document.id !== deleteTarget.id))
+            toast({ variant: 'success', title: '文档已删除', description: `${deleteTarget.name} 及其切片已移除。` })
+            setDeleteTarget(null)
+        } catch (requestError) {
+            toast({
+                variant: 'destructive',
+                title: '删除失败',
+                description: requestError instanceof ApiRequestError ? requestError.message : '文档删除失败',
+            })
+        } finally {
+            setDeleting(false)
+        }
+    }
 
     return (
         <div className="grid gap-5">
@@ -128,7 +172,9 @@ export function DocumentsPage() {
                                             </div>
                                             <div className="min-w-0">
                                                 <Button variant="link" asChild className="h-auto justify-start p-0 font-medium">
-                                                    <Link to={`/knowledge-bases/${knowledgeBase.id}/chunks`}>{document.name}</Link>
+                                                    <Link to={`/knowledge-bases/${knowledgeBase.id}/chunks?documentId=${document.id}`}>
+                                                        {document.name}
+                                                    </Link>
                                                 </Button>
                                                 <div className="mt-1 truncate text-xs text-muted-foreground">{document.id}</div>
                                             </div>
@@ -136,7 +182,7 @@ export function DocumentsPage() {
                                     </TableCell>
                                     <TableCell>
                                         <Badge variant={document.status === 'failed' ? 'destructive' : 'secondary'}>
-                                            {document.status === 'completed' ? (
+                                            {document.status === 'chunked' || document.status === 'completed' ? (
                                                 <CheckCircle2 aria-hidden="true" />
                                             ) : document.status === 'failed' ? (
                                                 <AlertCircle aria-hidden="true" />
@@ -153,9 +199,22 @@ export function DocumentsPage() {
                                     <TableCell>{document.importType}</TableCell>
                                     <TableCell>{formatLocalDateTime(new Date(document.updatedAt))}</TableCell>
                                     <TableCell className="text-right">
-                                        <Button variant="link" size="sm" asChild>
-                                            <Link to={`/knowledge-bases/${knowledgeBase.id}/chunks`}>切片详情</Link>
-                                        </Button>
+                                        <div className="inline-flex items-center gap-1">
+                                            <Button variant="link" size="sm" asChild>
+                                                <Link to={`/knowledge-bases/${knowledgeBase.id}/chunks?documentId=${document.id}`}>
+                                                    切片详情
+                                                </Link>
+                                            </Button>
+                                            <Button
+                                                type="button"
+                                                variant="ghost"
+                                                size="icon"
+                                                aria-label={`删除${document.name}`}
+                                                onClick={() => setDeleteTarget(document)}
+                                            >
+                                                <Trash2 aria-hidden="true" />
+                                            </Button>
+                                        </div>
                                     </TableCell>
                                 </TableRow>
                             ))
@@ -163,6 +222,24 @@ export function DocumentsPage() {
                     </TableBody>
                 </Table>
             </Card>
+
+            <Dialog open={Boolean(deleteTarget)} onOpenChange={open => !open && !deleting && setDeleteTarget(null)}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>删除文档</DialogTitle>
+                        <DialogDescription>确定删除“{deleteTarget?.name}”吗？该文档生成的全部切片也会一并删除。</DialogDescription>
+                    </DialogHeader>
+                    <DialogFooter>
+                        <Button type="button" variant="outline" disabled={deleting} onClick={() => setDeleteTarget(null)}>
+                            取消
+                        </Button>
+                        <Button type="button" variant="destructive" disabled={deleting} onClick={() => void handleDelete()}>
+                            {deleting && <LoaderCircle className="animate-spin" aria-hidden="true" />}
+                            确认删除
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
         </div>
     )
 }

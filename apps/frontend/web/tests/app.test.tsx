@@ -31,7 +31,25 @@ const initialChunk = {
     content: '学生姓名: 张三\n成绩: 100',
     charCount: 23,
     embedded: true,
+    enabled: true,
     metadata: { strategy: 'intelligent' },
+    createdAt: '2026-08-03T08:00:00.000Z',
+    updatedAt: '2026-08-03T08:00:00.000Z',
+}
+
+const initialDocument = {
+    id: 1,
+    knowledgeBaseId: 1,
+    name: '成绩资料.md',
+    status: 'chunked',
+    strategy: 'intelligent',
+    chunkSize: 1000,
+    chunkOverlap: 100,
+    chunkCount: 1,
+    importType: '本地上传',
+    mimeType: 'text/markdown',
+    fileSize: 128,
+    errorMessage: null,
     createdAt: '2026-08-03T08:00:00.000Z',
     updatedAt: '2026-08-03T08:00:00.000Z',
 }
@@ -111,11 +129,11 @@ describe('App', () => {
                     id: 2,
                     knowledgeBaseId: 1,
                     name: upload instanceof File ? upload.name : '上传文档.pdf',
-                    status: 'completed',
+                    status: 'pending',
                     strategy: formData.get('strategy') ?? 'intelligent',
                     chunkSize: Number(formData.get('chunkSize') ?? 1000),
                     chunkOverlap: Number(formData.get('chunkOverlap') ?? 100),
-                    chunkCount: 1,
+                    chunkCount: 0,
                     importType: '本地上传',
                     mimeType: upload instanceof File ? upload.type : 'application/pdf',
                     fileSize: upload instanceof File ? upload.size : 0,
@@ -124,18 +142,52 @@ describe('App', () => {
                     updatedAt: '2026-08-03T08:00:00.000Z',
                 }
                 mockDocuments.push(document)
+                return jsonResponse({ data: document, success: true }, 201)
+            }
+            if (url.endsWith('/api/knowledge-bases/1/documents/2/process') && method === 'POST') {
+                const document = mockDocuments.find(item => item.id === 2)
+                if (!document) {
+                    return jsonResponse({ error: 'Not Found', message: '文档不存在', statusCode: 404 }, 404)
+                }
+                document.status = 'chunked'
+                document.chunkCount = 1
                 mockChunks.push({
                     ...initialChunk,
                     id: 12,
-                    documentId: document.id,
-                    sourceName: document.name,
+                    documentId: 2,
+                    sourceName: document.name as string,
                     content: 'course',
                     charCount: 6,
+                    embedded: false,
                 })
                 return jsonResponse({ data: document, success: true }, 201)
             }
+            const documentDeleteMatch = url.match(/\/api\/knowledge-bases\/1\/documents\/(\d+)$/)
+            if (documentDeleteMatch && method === 'DELETE') {
+                const documentId = Number(documentDeleteMatch[1])
+                mockDocuments = mockDocuments.filter(document => document.id !== documentId)
+                mockChunks = mockChunks.filter(chunk => chunk.documentId !== documentId)
+                return jsonResponse({ data: { id: documentId }, success: true })
+            }
             if (url.endsWith('/api/knowledge-bases/1/chunks') && method === 'GET') {
                 return jsonResponse({ data: mockChunks, success: true })
+            }
+            const chunkEnabledMatch = url.match(/\/api\/knowledge-bases\/1\/chunks\/(\d+)\/enabled$/)
+            if (chunkEnabledMatch && method === 'PATCH' && requestBody) {
+                const chunkId = Number(chunkEnabledMatch[1])
+                const chunk = mockChunks.find(item => item.id === chunkId)
+                if (!chunk) {
+                    return jsonResponse({ error: 'Not Found', message: '切片不存在', statusCode: 404 }, 404)
+                }
+                chunk.enabled = Boolean(requestBody.enabled)
+                chunk.metadata = { ...(chunk.metadata as Record<string, unknown>), enabled: chunk.enabled }
+                return jsonResponse({ data: chunk, success: true })
+            }
+            const chunkDeleteMatch = url.match(/\/api\/knowledge-bases\/1\/chunks\/(\d+)$/)
+            if (chunkDeleteMatch && method === 'DELETE') {
+                const chunkId = Number(chunkDeleteMatch[1])
+                mockChunks = mockChunks.filter(chunk => chunk.id !== chunkId)
+                return jsonResponse({ data: { id: chunkId }, success: true })
             }
             return jsonResponse({ error: 'Not Found', message: '接口不存在', statusCode: 404 }, 404)
         })
@@ -413,30 +465,87 @@ describe('App', () => {
         expect(await screen.findByRole('searchbox', { name: '搜索文档名称' })).toBeInTheDocument()
         expect(window.location.pathname).toBe('/knowledge-bases/1/documents')
         expect(await screen.findByRole('link', { name: 'course.pdf' })).toBeInTheDocument()
-        expect(screen.getByText('文档上传成功')).toBeInTheDocument()
+        expect(screen.getByText('文档切分完成')).toBeInTheDocument()
+        expect(screen.getByText('切分完成')).toBeInTheDocument()
         expect(screen.getByRole('row', { name: /course\.pdf.*长度切分/ })).toBeInTheDocument()
         expect(screen.queryByRole('button', { name: '切分文档' })).not.toBeInTheDocument()
+        expect(fetchMock).toHaveBeenCalledWith(expect.stringMatching(/documents\/2\/process$/), expect.objectContaining({ method: 'POST' }))
 
         fireEvent.click(screen.getByRole('link', { name: 'course.pdf' }))
-        expect(window.location.pathname).toBe('/knowledge-bases/1/chunks')
+        expect(`${window.location.pathname}${window.location.search}`).toBe('/knowledge-bases/1/chunks?documentId=2')
         const tabs = await screen.findByRole('tablist', { name: '知识库内容' })
         expect(within(tabs).getByRole('tab', { name: '切片管理' })).toHaveAttribute('aria-selected', 'true')
     })
 
-    it('切片页通过接口支持搜索和视图切换', async () => {
+    it('文档列表支持确认后删除文档及关联切片', async () => {
+        mockDocuments = [initialDocument]
+        localStorage.setItem('token', 'mock-token')
+        window.history.pushState({}, '', '/knowledge-bases/1/documents')
+        render(<App />)
+
+        expect(await screen.findByRole('link', { name: '成绩资料.md' })).toBeInTheDocument()
+        fireEvent.click(screen.getByRole('button', { name: '删除成绩资料.md' }))
+
+        const dialog = screen.getByRole('dialog')
+        expect(within(dialog).getByRole('heading', { name: '删除文档' })).toBeInTheDocument()
+        fireEvent.click(within(dialog).getByRole('button', { name: '确认删除' }))
+
+        await waitFor(() => expect(screen.queryByRole('link', { name: '成绩资料.md' })).not.toBeInTheDocument())
+        expect(screen.getByText('文档已删除')).toBeInTheDocument()
+        expect(fetchMock).toHaveBeenCalledWith(expect.stringMatching(/documents\/1$/), expect.objectContaining({ method: 'DELETE' }))
+    })
+
+    it('切片页使用列表布局并支持文档筛选、搜索和删除', async () => {
+        mockDocuments = [initialDocument, { ...initialDocument, id: 2, name: '课程资料.md' }]
+        mockChunks.push({
+            ...initialChunk,
+            id: 12,
+            documentId: 2,
+            sourceName: '课程资料.md',
+            content: '另一个文档的切片内容',
+        })
         localStorage.setItem('token', 'mock-token')
         window.history.pushState({}, '', '/knowledge-bases/1/chunks')
         render(<App />)
 
         const searchInput = await screen.findByRole('textbox', { name: '搜索切片 ID' })
+        const documentSelect = screen.getByRole('combobox', { name: '筛选文档' })
+        expect(documentSelect).toHaveTextContent('全部文档')
+        expect(await screen.findByText('共 2 个切片')).toBeInTheDocument()
+        expect(screen.getByRole('list', { name: '切片列表' })).toBeInTheDocument()
+        expect(screen.queryByLabelText('卡片视图')).not.toBeInTheDocument()
+        expect(screen.queryByLabelText('表格视图')).not.toBeInTheDocument()
+
         fireEvent.change(searchInput, { target: { value: '不存在' } })
         expect(screen.getByText('未找到匹配的切片')).toBeInTheDocument()
 
         fireEvent.change(searchInput, { target: { value: '' } })
         expect(await screen.findByText(/学生姓名: 张三/)).toBeInTheDocument()
 
-        fireEvent.click(screen.getByLabelText('表格视图'))
-        expect(screen.getByRole('columnheader', { name: '字符数' })).toBeInTheDocument()
+        fireEvent.keyDown(documentSelect, { key: 'ArrowDown' })
+        fireEvent.click(await screen.findByRole('option', { name: '课程资料.md' }))
+        expect(screen.getByText('共 1 个切片')).toBeInTheDocument()
+        expect(screen.getByText('另一个文档的切片内容')).toBeInTheDocument()
+        expect(screen.queryByText(/学生姓名: 张三/)).not.toBeInTheDocument()
+
+        const enabledSwitch = screen.getByRole('switch', { name: '启用切片 12' })
+        expect(enabledSwitch).toBeChecked()
+        expect(enabledSwitch.parentElement?.parentElement).toHaveClass('sm:opacity-0')
+        fireEvent.click(enabledSwitch)
+        await waitFor(() => expect(enabledSwitch).not.toBeChecked())
+        expect(fetchMock).toHaveBeenCalledWith(
+            expect.stringMatching(/chunks\/12\/enabled$/),
+            expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ enabled: false }) })
+        )
+
+        fireEvent.click(screen.getByRole('button', { name: '删除切片 12' }))
+        const dialog = screen.getByRole('dialog')
+        fireEvent.click(within(dialog).getByRole('button', { name: '确认删除' }))
+
+        await waitFor(() => expect(screen.queryByText('另一个文档的切片内容')).not.toBeInTheDocument())
+        expect(screen.getByText('切片已删除')).toBeInTheDocument()
+        expect(screen.getByText('共 0 个切片')).toBeInTheDocument()
+        expect(fetchMock).toHaveBeenCalledWith(expect.stringMatching(/chunks\/12$/), expect.objectContaining({ method: 'DELETE' }))
     })
 
     it('检索调试页支持参数调整并展示静态结果', () => {
