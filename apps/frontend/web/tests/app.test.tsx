@@ -41,7 +41,7 @@ const initialDocument = {
     id: 1,
     knowledgeBaseId: 1,
     name: '成绩资料.md',
-    status: 'chunked',
+    status: 'completed',
     strategy: 'intelligent',
     chunkSize: 1000,
     chunkOverlap: 100,
@@ -159,6 +159,18 @@ describe('App', () => {
                     content: 'course',
                     charCount: 6,
                     embedded: false,
+                })
+                return jsonResponse({ data: document, success: true }, 201)
+            }
+            if (url.endsWith('/api/knowledge-bases/1/documents/2/vectorize') && method === 'POST') {
+                const document = mockDocuments.find(item => item.id === 2)
+                if (!document) {
+                    return jsonResponse({ error: 'Not Found', message: '文档不存在', statusCode: 404 }, 404)
+                }
+                document.status = 'completed'
+                const chunks = mockChunks.filter(item => item.documentId === 2)
+                chunks.forEach(chunk => {
+                    chunk.embedded = true
                 })
                 return jsonResponse({ data: document, success: true }, 201)
             }
@@ -420,7 +432,7 @@ describe('App', () => {
         expect(JSON.parse(String(createRequest?.[1]?.body))).toEqual({ name: '课程资料', description: '课程静态资料' })
     })
 
-    it('文档页通过上传子路由完成文件选择、切分配置和切片跳转', async () => {
+    it('文档页通过上传子路由完成文件选择、切分、向量化和切片跳转', async () => {
         localStorage.setItem('token', 'mock-token')
         window.history.pushState({}, '', '/knowledge-bases/1/documents')
         render(<App />)
@@ -465,12 +477,15 @@ describe('App', () => {
         expect(await screen.findByRole('searchbox', { name: '搜索文档名称' })).toBeInTheDocument()
         expect(window.location.pathname).toBe('/knowledge-bases/1/documents')
         expect(await screen.findByRole('link', { name: 'course.pdf' })).toBeInTheDocument()
-        expect(screen.getByText('文档切分完成')).toBeInTheDocument()
-        expect(screen.getByText('切分完成')).toBeInTheDocument()
+        expect(screen.getByText('文档导入完成')).toBeInTheDocument()
+        expect(screen.getByText('处理完成')).toBeInTheDocument()
         expect(screen.getByRole('row', { name: /course\.pdf.*长度切分/ })).toBeInTheDocument()
         expect(screen.queryByRole('button', { name: '切分文档' })).not.toBeInTheDocument()
         expect(fetchMock).toHaveBeenCalledWith(expect.stringMatching(/documents\/2\/process$/), expect.objectContaining({ method: 'POST' }))
-
+        expect(fetchMock).toHaveBeenCalledWith(
+            expect.stringMatching(/documents\/2\/vectorize$/),
+            expect.objectContaining({ method: 'POST' })
+        )
         fireEvent.click(screen.getByRole('link', { name: 'course.pdf' }))
         expect(`${window.location.pathname}${window.location.search}`).toBe('/knowledge-bases/1/chunks?documentId=2')
         const tabs = await screen.findByRole('tablist', { name: '知识库内容' })

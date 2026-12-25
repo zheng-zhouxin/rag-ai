@@ -18,6 +18,9 @@ export const listChunks = (knowledgeBaseId: number): Promise<ChunkListResponse> 
 export const processDocument = (knowledgeBaseId: number, documentId: number): Promise<DocumentResponse> =>
     apiRequest(`/knowledge-bases/${knowledgeBaseId}/documents/${documentId}/process`, { method: 'POST' })
 
+export const vectorizeDocument = (knowledgeBaseId: number, documentId: number): Promise<DocumentResponse> =>
+    apiRequest(`/knowledge-bases/${knowledgeBaseId}/documents/${documentId}/vectorize`, { method: 'POST' })
+
 export const deleteDocument = (knowledgeBaseId: number, documentId: number): Promise<DeleteDocumentResponse> =>
     apiRequest(`/knowledge-bases/${knowledgeBaseId}/documents/${documentId}`, { method: 'DELETE' })
 

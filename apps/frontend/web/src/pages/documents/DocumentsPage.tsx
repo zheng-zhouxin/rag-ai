@@ -30,6 +30,7 @@ const statusLabels: Record<DocumentItem['status'], string> = {
     pending: '等待处理',
     processing: '处理中',
     chunked: '切分完成',
+    embedding: '向量化中',
     completed: '处理完成',
     failed: '处理失败',
 }
@@ -186,7 +187,7 @@ export function DocumentsPage() {
                                                 <CheckCircle2 aria-hidden="true" />
                                             ) : document.status === 'failed' ? (
                                                 <AlertCircle aria-hidden="true" />
-                                            ) : document.status === 'processing' ? (
+                                            ) : document.status === 'processing' || document.status === 'embedding' ? (
                                                 <LoaderCircle className="animate-spin" aria-hidden="true" />
                                             ) : (
                                                 <Clock3 aria-hidden="true" />

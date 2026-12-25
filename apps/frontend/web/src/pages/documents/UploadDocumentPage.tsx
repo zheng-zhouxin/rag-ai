@@ -7,7 +7,7 @@ import { Button, Input, Label } from '../../components/ui'
 import { useToast } from '../../hooks/use-toast'
 import { useKnowledgeBaseContext } from '../../layouts/knowledge-base-context'
 import { ApiRequestError } from '../../services/api'
-import { processDocument, uploadDocument } from '../../services/documents'
+import { processDocument, uploadDocument, vectorizeDocument } from '../../services/documents'
 import { ChunkStrategySelector } from './ChunkStrategySelector'
 import { acceptedDocumentTypes, type ChunkStrategy, supportedDocumentExtensions } from './document-model'
 
@@ -74,7 +74,8 @@ export function UploadDocumentPage() {
                 chunkOverlap: normalizedChunkOverlap,
             })
             await processDocument(knowledgeBase.id, uploadResponse.data.id)
-            toast({ variant: 'success', title: '文档切分完成', description: `${file.name} 已完成上传、加载和切片。` })
+            await vectorizeDocument(knowledgeBase.id, uploadResponse.data.id)
+            toast({ variant: 'success', title: '文档导入完成', description: `${file.name} 已完成上传、切片和向量化。` })
             void navigate(documentsPath)
         } catch (requestError) {
             const message = requestError instanceof ApiRequestError ? requestError.message : '文档导入失败，请稍后重试'

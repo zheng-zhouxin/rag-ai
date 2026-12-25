@@ -54,7 +54,7 @@ export type DeleteKnowledgeBaseResponse = ApiSuccess<{ id: number }>
 
 export type ChunkStrategy = 'intelligent' | 'length' | 'page' | 'heading'
 
-export type DocumentStatus = 'pending' | 'processing' | 'chunked' | 'completed' | 'failed'
+export type DocumentStatus = 'pending' | 'processing' | 'chunked' | 'embedding' | 'completed' | 'failed'
 
 export type DocumentItem = {
     id: number

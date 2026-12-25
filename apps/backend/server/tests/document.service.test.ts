@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 
 import { ConfigService } from '@nestjs/config'
-import { AiEngineError, type DocumentChunkDraft, type DocumentProcessor } from '@zzx-rag-ai/ai-engine'
+import { AiEngineError, type DocumentChunkDraft, type DocumentProcessor, type EmbeddingEngine } from '@zzx-rag-ai/ai-engine'
 import type { Repository } from 'typeorm'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -27,7 +27,10 @@ describe('DocumentService', () => {
         await rm(storageRoot, { recursive: true, force: true })
     })
 
-    const createService = (processorResult: DocumentChunkDraft[] | Error = [{ content: '课程内容', metadata: { loader: 'text' } }]) => {
+    const createService = (
+        processorResult: DocumentChunkDraft[] | Error = [{ content: '课程内容', metadata: { loader: 'text' } }],
+        embeddingResult: number[][] | Error = [[0.1, 0.2, 0.3]]
+    ) => {
         const document = {
             id: 1,
             knowledgeBaseId: 7,
@@ -49,6 +52,10 @@ describe('DocumentService', () => {
         const saveDocument = vi.fn(async (value: DocumentEntity) => value)
         const removeDocument = vi.fn().mockResolvedValue({ affected: 1 })
         const updateDocument = vi.fn().mockResolvedValue({ affected: 1 })
+        const managerSave = vi.fn(async (_target: unknown, value: DocumentEntity | ChunkEntity[]) => value)
+        const transaction = vi.fn(async (operation: (manager: { save: typeof managerSave }) => Promise<DocumentEntity>) =>
+            operation({ save: managerSave })
+        )
         const documentRepository = {
             create: createDocument,
             save: saveDocument,
@@ -56,6 +63,7 @@ describe('DocumentService', () => {
             findOneBy: vi.fn().mockResolvedValue(document),
             delete: removeDocument,
             update: updateDocument,
+            manager: { transaction },
         } as unknown as Repository<DocumentEntity>
         const chunk = {
             id: 10,
@@ -75,7 +83,7 @@ describe('DocumentService', () => {
         const deleteChunks = vi.fn().mockResolvedValue({ affected: 1 })
         const chunkRepository = {
             count: vi.fn().mockResolvedValue(1),
-            find: vi.fn().mockResolvedValue([]),
+            find: vi.fn().mockResolvedValue([chunk]),
             findOneBy: vi.fn().mockResolvedValue(chunk),
             create: createChunk,
             save: saveChunks,
@@ -93,13 +101,21 @@ describe('DocumentService', () => {
             return processorResult
         })
         const processor = { createChunks } as unknown as DocumentProcessor
+        const embedChunks = vi.fn(async () => {
+            if (embeddingResult instanceof Error) {
+                throw embeddingResult
+            }
+            return embeddingResult
+        })
+        const embeddingEngine = { embedChunks } as unknown as EmbeddingEngine
         const service = new DocumentService(
             documentRepository,
             chunkRepository,
             knowledgeBaseRepository,
             knowledgeBaseService,
             config,
-            processor
+            processor,
+            embeddingEngine
         )
 
         return {
@@ -114,6 +130,9 @@ describe('DocumentService', () => {
             createChunk,
             saveChunks,
             deleteChunks,
+            embedChunks,
+            managerSave,
+            transaction,
         }
     }
 
@@ -163,7 +182,7 @@ describe('DocumentService', () => {
         expect(chunkRepository.find).not.toHaveBeenCalled()
     })
 
-    it('从已存储文档生成未向量化切片并更新状态', async () => {
+    it('从已存储文档生成切片并更新状态', async () => {
         const { service, document, createChunks, createChunk, saveChunks, deleteChunks } = createService()
 
         const response = await service.processDocument({ id: 9, username: 'demo' }, 7, 1)
@@ -179,6 +198,30 @@ describe('DocumentService', () => {
         )
         expect(saveChunks).toHaveBeenCalledOnce()
         expect(response.data).toMatchObject({ id: 1, status: 'chunked', chunkCount: 1 })
+    })
+
+    it('向量化切片并通过 PGVector 列持久化', async () => {
+        const { service, document, chunk, embedChunks, managerSave, transaction } = createService()
+        document.status = 'chunked'
+
+        const response = await service.vectorizeDocument({ id: 9, username: 'demo' }, 7, 1)
+
+        expect(embedChunks).toHaveBeenCalledWith([{ content: '课程内容', metadata: {} }])
+        expect(chunk.embedding).toEqual([0.1, 0.2, 0.3])
+        expect(transaction).toHaveBeenCalledOnce()
+        expect(managerSave).toHaveBeenCalledWith(expect.anything(), [expect.objectContaining({ id: 10, embedding: [0.1, 0.2, 0.3] })])
+        expect(response.data).toMatchObject({ id: 1, status: 'completed', errorMessage: null })
+    })
+
+    it('向量化失败时保留切片并回退到可重试状态', async () => {
+        const { service, document, deleteChunks, transaction } = createService(undefined, new AiEngineError('文档向量化服务请求失败'))
+        document.status = 'chunked'
+
+        await expect(service.vectorizeDocument({ id: 9, username: 'demo' }, 7, 1)).rejects.toThrow('文档向量化服务请求失败')
+
+        expect(deleteChunks).not.toHaveBeenCalled()
+        expect(transaction).not.toHaveBeenCalled()
+        expect(document).toMatchObject({ status: 'chunked', errorMessage: '文档向量化服务请求失败' })
     })
 
     it('文档加载失败时记录失败状态', async () => {

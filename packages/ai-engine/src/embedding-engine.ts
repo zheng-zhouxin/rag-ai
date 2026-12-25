@@ -43,7 +43,7 @@ export class EmbeddingEngine {
                 }
             }
 
-            if (vectors.some(vector => !vector?.length)) {
+            if (vectors.some(vector => !vector?.length || vector.some(value => !Number.isFinite(value)))) {
                 throw new AiEngineError('文档向量化服务返回了无效结果')
             }
             return vectors as number[][]
@@ -85,6 +85,7 @@ export class EmbeddingEngine {
         const baseUrl = (this.options.baseUrl ?? 'https://ark.cn-beijing.volces.com/api/v3').replace(/\/$/, '')
         const response = await fetch(`${baseUrl}/embeddings/multimodal`, {
             method: 'POST',
+            signal: AbortSignal.timeout(this.options.timeoutMs ?? 30_000),
             headers: {
                 Authorization: `Bearer ${this.options.apiKey}`,
                 'Content-Type': 'application/json',

@@ -1,13 +1,13 @@
 import 'multer'
 
 import { randomUUID } from 'node:crypto'
-import { mkdir, unlink, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
 import { BadRequestException, ConflictException, Inject, Injectable, InternalServerErrorException, NotFoundException } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { InjectRepository } from '@nestjs/typeorm'
-import { AiEngineError, DocumentProcessor } from '@zzx-rag-ai/ai-engine'
+import { AiEngineError, DocumentProcessor, EmbeddingEngine } from '@zzx-rag-ai/ai-engine'
 import type { AuthUser, ChunkItem, ChunkListResponse, DocumentItem, DocumentListResponse, DocumentResponse } from '@zzx-rag-ai/contracts'
 import { Repository } from 'typeorm'
 
@@ -58,7 +58,9 @@ export class DocumentService {
         @Inject(ConfigService)
         private readonly config: ConfigService,
         @Inject(DocumentProcessor)
-        private readonly processor: DocumentProcessor
+        private readonly processor: DocumentProcessor,
+        @Inject(EmbeddingEngine)
+        private readonly embeddingEngine: EmbeddingEngine
     ) {}
 
     async listDocuments(user: AuthUser, knowledgeBaseId: number): Promise<DocumentListResponse> {
@@ -185,6 +187,70 @@ export class DocumentService {
                 throw new BadRequestException(error.message)
             }
             throw new InternalServerErrorException('文档切分失败')
+        }
+    }
+
+    async vectorizeDocument(user: AuthUser, knowledgeBaseId: number, documentId: number): Promise<DocumentResponse> {
+        await this.knowledgeBaseService.find(user.id, knowledgeBaseId)
+        const document = await this.documentRepository.findOneBy({ id: documentId, knowledgeBaseId })
+        if (!document) {
+            throw new NotFoundException('文档不存在')
+        }
+        if (document.status === 'completed') {
+            throw new ConflictException('文档已完成向量化')
+        }
+        if (document.status === 'processing' || document.status === 'embedding') {
+            throw new ConflictException('文档正在处理中')
+        }
+        if (document.status !== 'chunked') {
+            throw new ConflictException('请先完成文档切分')
+        }
+
+        const chunks = await this.chunkRepository.find({
+            where: { documentId: document.id, knowledgeBaseId },
+            order: { chunkNo: 'ASC', id: 'ASC' },
+        })
+        if (chunks.length === 0) {
+            throw new BadRequestException('文档没有可向量化的切片')
+        }
+
+        document.status = 'embedding'
+        document.errorMessage = null
+        await this.documentRepository.save(document)
+
+        try {
+            const hasImageChunk = chunks.some(chunk => chunk.metadata.contentType === 'image')
+            const image = hasImageChunk ? await readFile(document.storagePath) : undefined
+            const drafts = chunks.map(chunk => ({
+                content: chunk.content,
+                ...(chunk.metadata.contentType === 'image' && image ? { image, mimeType: document.mimeType } : {}),
+                metadata: chunk.metadata,
+            }))
+            const embeddings = await this.embeddingEngine.embedChunks(drafts)
+            const dimensions = embeddings[0]?.length ?? 0
+            if (dimensions === 0 || embeddings.some(embedding => embedding.length !== dimensions)) {
+                throw new AiEngineError('文档向量化服务返回的向量维度不一致')
+            }
+
+            chunks.forEach((chunk, index) => {
+                chunk.embedding = embeddings[index] ?? null
+            })
+            document.status = 'completed'
+            document.errorMessage = null
+
+            const completedDocument = await this.documentRepository.manager.transaction(async manager => {
+                await manager.save(ChunkEntity, chunks)
+                return manager.save(DocumentEntity, document)
+            })
+            return { data: this.toDocumentItem(completedDocument), success: true }
+        } catch (error) {
+            document.status = 'chunked'
+            document.errorMessage = error instanceof Error ? error.message : '文档向量化失败'
+            await this.documentRepository.save(document)
+            if (error instanceof AiEngineError) {
+                throw new BadRequestException(error.message)
+            }
+            throw new InternalServerErrorException('文档向量化失败')
         }
     }
 

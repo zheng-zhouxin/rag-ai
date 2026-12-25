@@ -55,6 +55,15 @@ export class DocumentController {
         return this.documentService.processDocument(request.user, knowledgeBaseId, documentId)
     }
 
+    @Post('documents/:documentId/vectorize')
+    vectorizeDocument(
+        @Request() request: AuthenticatedRequest,
+        @Param('knowledgeBaseId', ParseIntPipe) knowledgeBaseId: number,
+        @Param('documentId', ParseIntPipe) documentId: number
+    ) {
+        return this.documentService.vectorizeDocument(request.user, knowledgeBaseId, documentId)
+    }
+
     @Delete('documents/:documentId')
     async deleteDocument(
         @Request() request: AuthenticatedRequest,
