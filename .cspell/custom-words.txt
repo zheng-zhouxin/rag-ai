@@ -1,6 +1,7 @@
-commitlint
 commitizen
+commitlint
 cspell
+dependencygraph
 dotenv
 esbuild
 eslint

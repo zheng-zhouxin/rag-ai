@@ -13,6 +13,7 @@
         "dev:web": "pnpm --filter @zzx-rag-ai/web dev",
         "dev:server": "pnpm --filter @zzx-rag-ai/server dev",
         "build": "turbo build",
+        "clean": "rimraf --glob dist node_modules .turbo \"apps/{frontend,backend}/*/{dist,node_modules,.turbo}\" \"packages/*/{dist,node_modules,.turbo}\"",
         "test": "turbo test",
         "typecheck": "turbo typecheck",
         "lint": "eslint . --cache",

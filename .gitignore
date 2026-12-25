@@ -29,6 +29,8 @@ pnpm-debug.log*
 .devcontainer/data/
 .devcontainer/postgresql_data/
 
+.dependencygraph
+
 # Editors and operating systems
 .DS_Store
 .idea/

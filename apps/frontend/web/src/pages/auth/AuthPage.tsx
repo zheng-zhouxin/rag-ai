@@ -37,6 +37,7 @@ export function AuthPage() {
         if (inputType === 'login') {
             toast({ variant: 'success', title: '登录成功' })
             localStorage.setItem('token', 'mock-token')
+            localStorage.setItem('username', values.username)
             navigate(getSafeRedirect(location.search), { replace: true })
             return
         }
