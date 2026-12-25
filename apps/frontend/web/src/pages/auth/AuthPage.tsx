@@ -2,8 +2,11 @@ import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useLocation, useNavigate } from 'react-router-dom'
 
-import { Button, Form, FormControl, FormField, FormItem, FormLabel, Input } from '../../components/ui'
+import { Button, Form, FormControl, FormField, FormItem, FormLabel, FormMessage, Input } from '../../components/ui'
 import { useToast } from '../../hooks/use-toast'
+import { saveAuthSession } from '../../lib/auth-session'
+import { ApiRequestError } from '../../services/api'
+import { login, register } from '../../services/auth'
 import { TaiJi } from './TaiJi'
 import { World } from './World'
 
@@ -16,7 +19,7 @@ type AuthMode = 'login' | 'register'
 
 function getSafeRedirect(search: string) {
     const redirect = new URLSearchParams(search).get('redirect')
-    const isAuthRoute = redirect === '/account/login'
+    const isAuthRoute = redirect?.startsWith('/account/login')
 
     return redirect?.startsWith('/') && !redirect.startsWith('//') && !isAuthRoute ? redirect : '/knowledge-bases'
 }
@@ -32,20 +35,33 @@ export function AuthPage() {
     const navigate = useNavigate()
     const { toast } = useToast()
     const [inputType, setInputType] = useState<AuthMode>('login')
+    const [isSubmitting, setIsSubmitting] = useState(false)
 
-    const handleSubmit = (values: AuthFormValues) => {
-        if (inputType === 'login') {
-            toast({ variant: 'success', title: '登录成功' })
-            localStorage.setItem('token', 'mock-token')
-            localStorage.setItem('username', values.username)
-            navigate(getSafeRedirect(location.search), { replace: true })
-            return
+    const handleSubmit = async (values: AuthFormValues) => {
+        const credentials = { username: values.username.trim(), password: values.password }
+        setIsSubmitting(true)
+
+        try {
+            if (inputType === 'login') {
+                const response = await login(credentials)
+                saveAuthSession(response.data.access_token, response.data.user)
+                toast({ variant: 'success', title: '登录成功' })
+                navigate(getSafeRedirect(location.search), { replace: true })
+                return
+            }
+
+            await register(credentials)
+            toast({ title: '注册成功，请前往登录' })
+            setInputType('login')
+        } catch (error) {
+            toast({
+                variant: 'destructive',
+                title: inputType === 'login' ? '登录失败' : '注册失败',
+                description: error instanceof ApiRequestError ? error.message : '请稍后重试',
+            })
+        } finally {
+            setIsSubmitting(false)
         }
-
-        // 第一版注册仅保留本地演示流程，反馈后回到 Docs 的登录状态。
-        void values
-        toast({ title: '注册成功，请前往登录' })
-        setInputType('login')
     }
 
     return (
@@ -64,7 +80,7 @@ export function AuthPage() {
                     >
                         <path d="M15 6v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3" />
                     </svg>
-                    知识库
+                    XXX公司
                 </div>
                 <div className="relative z-20 mt-auto">
                     <blockquote className="space-y-2">
@@ -85,7 +101,10 @@ export function AuthPage() {
                             <form onSubmit={form.handleSubmit(handleSubmit)}>
                                 <FormField
                                     control={form.control}
-                                    rules={{ required: '请输入用户名' }}
+                                    rules={{
+                                        required: '请输入用户名',
+                                        minLength: { value: 3, message: '用户名至少需要 3 个字符' },
+                                    }}
                                     name="username"
                                     render={({ field }) => (
                                         <FormItem>
@@ -93,23 +112,29 @@ export function AuthPage() {
                                             <FormControl>
                                                 <Input {...field} placeholder="请输入用户名" />
                                             </FormControl>
+                                            <FormMessage />
                                         </FormItem>
                                     )}
                                 />
                                 <FormField
                                     control={form.control}
                                     name="password"
+                                    rules={{
+                                        required: '请输入密码',
+                                        minLength: { value: 8, message: '密码至少需要 8 个字符' },
+                                    }}
                                     render={({ field }) => (
                                         <FormItem className="mt-2">
                                             <FormLabel>密码</FormLabel>
                                             <FormControl>
                                                 <Input {...field} type="password" placeholder="请输入密码" />
                                             </FormControl>
+                                            <FormMessage />
                                         </FormItem>
                                     )}
                                 />
 
-                                <Button type="submit" className="w-full mt-4">
+                                <Button type="submit" className="w-full mt-4" disabled={isSubmitting}>
                                     {inputType === 'login' ? '登录' : '注册'}
                                 </Button>
                             </form>

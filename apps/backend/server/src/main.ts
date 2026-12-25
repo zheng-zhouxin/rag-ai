@@ -1,6 +1,7 @@
 import 'reflect-metadata'
 import 'dotenv/config'
 
+import { ValidationPipe } from '@nestjs/common'
 import { NestFactory } from '@nestjs/core'
 
 import { AppModule } from './app.module.js'
@@ -15,6 +16,13 @@ const bootstrap = async () => {
 
     app.setGlobalPrefix('api')
     app.enableCors({ origin: corsOrigins?.length ? corsOrigins : true })
+    app.useGlobalPipes(
+        new ValidationPipe({
+            forbidNonWhitelisted: true,
+            transform: true,
+            whitelist: true,
+        })
+    )
     app.enableShutdownHooks()
 
     await app.listen(Number(process.env.PORT) || DEFAULT_PORT)

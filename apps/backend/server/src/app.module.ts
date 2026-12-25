@@ -1,8 +1,30 @@
 import { Module } from '@nestjs/common'
+import { ConfigModule, ConfigService } from '@nestjs/config'
+import { TypeOrmModule } from '@nestjs/typeorm'
 
 import { AppController } from './app.controller.js'
+import { AuthModule } from './modules/auth/auth.module.js'
+import { UserModule } from './modules/user/user.module.js'
 
 @Module({
+    imports: [
+        ConfigModule.forRoot({ isGlobal: true }),
+        TypeOrmModule.forRootAsync({
+            inject: [ConfigService],
+            useFactory: (config: ConfigService) => ({
+                type: 'postgres',
+                host: config.get('DATABASE_HOST', '127.0.0.1'),
+                port: Number(config.get('DATABASE_PORT', 5432)),
+                username: config.get('DATABASE_USER', 'postgres'),
+                password: config.get('DATABASE_PASSWORD', 'postgres'),
+                database: config.get('DATABASE_NAME', 'zzx_rag'),
+                autoLoadEntities: true,
+                synchronize: config.get('DATABASE_SYNCHRONIZE', 'true') === 'true',
+            }),
+        }),
+        UserModule,
+        AuthModule,
+    ],
     controllers: [AppController],
 })
 export class AppModule {}

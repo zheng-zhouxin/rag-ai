@@ -138,7 +138,7 @@ const Sidebar = React.forwardRef<
                     style={{ '--sidebar-width': SIDEBAR_WIDTH_MOBILE } as React.CSSProperties}
                 >
                     <SheetTitle className="sr-only">工作台导航</SheetTitle>
-                    <SheetDescription className="sr-only">妙码知识库工作台导航</SheetDescription>
+                    <SheetDescription className="sr-only">知识库工作台导航</SheetDescription>
                     <div className="flex h-full w-full flex-col">{children}</div>
                 </SheetContent>
             </Sheet>

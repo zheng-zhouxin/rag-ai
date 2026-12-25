@@ -1,17 +1,15 @@
 # RAG AI
 
-工程初始化。工程规范与 Monorepo，技术方向参照 RAG AI raw。
-
-当前版本只提供可运行、可校验的项目底座，不包含知识库、文档解析、向量检索、问答、LangChain 或业务数据库逻辑。
+当前版本提供项目底座、静态工作台和基础注册登录鉴权，不包含真实的知识库、文档解析、向量检索、问答或 LangChain 业务逻辑。
 
 ## 技术栈
 
 - pnpm Workspace + Turbo
 - React 19 + Vite + TypeScript + Tailwind CSS
-- NestJS 11 + TypeScript
+- NestJS 11 + TypeORM + JWT
 - ESLint + Prettier + CSpell
 - Commitlint + Commitizen + Husky + lint-staged
-- PostgreSQL 16 + pgvector（Docker Compose）
+- PostgreSQL 18 + pgvector（Docker Compose）
 
 ## 目录结构
 
@@ -20,7 +18,7 @@ apps/
   frontend/web/       React Web 应用
   backend/server/     NestJS 服务端
 packages/
-  contracts/          前后端共享契约预留包
+  contracts/          前后端共享接口契约
   ui/                 共享 UI 预留包
 .devcontainer/        本地基础设施编排
 ```
@@ -36,12 +34,20 @@ packages/
 ```bash
 pnpm install
 cp apps/backend/server/.env.example apps/backend/server/.env
+# 请修改 apps/backend/server/.env 中的 JWT_SECRET
 pnpm docker:start
 pnpm dev
 ```
 
 - Web：<http://localhost:5173>
 - API 健康检查：<http://localhost:3000/api/health>
+
+首次启动 PostgreSQL 时会自动创建 `vector` 扩展和用户表。基础鉴权接口：
+
+- `POST /api/user/register`
+- `POST /api/auth/login`
+- `GET /api/currentUser`
+- `POST /api/auth/logout`
 
 ## 常用命令
 

@@ -1,10 +1,45 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { App } from '../src/App'
+import { currentUser } from '../src/services/auth'
+
+const fetchMock = vi.fn<typeof fetch>()
+
+const jsonResponse = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), {
+        status,
+        headers: { 'Content-Type': 'application/json' },
+    })
 
 describe('App', () => {
     beforeEach(() => {
+        fetchMock.mockReset()
+        fetchMock.mockImplementation(async (input, init) => {
+            const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+            const credentials = init?.body ? (JSON.parse(String(init.body)) as { username: string }) : undefined
+
+            if (url.endsWith('/api/user/register') && credentials) {
+                return jsonResponse({ data: { id: 1, username: credentials.username }, success: true })
+            }
+            if (url.endsWith('/api/auth/login') && credentials) {
+                return jsonResponse({
+                    data: {
+                        access_token: 'test-access-token',
+                        user: { id: 1, username: credentials.username },
+                    },
+                    success: true,
+                })
+            }
+            if (url.endsWith('/api/auth/logout')) {
+                return jsonResponse({ success: true })
+            }
+            if (url.endsWith('/api/currentUser')) {
+                return jsonResponse({ data: { id: 1, username: 'demo-user' }, success: true })
+            }
+            return jsonResponse({ error: 'Not Found', message: '接口不存在', statusCode: 404 }, 404)
+        })
+        vi.stubGlobal('fetch', fetchMock)
         localStorage.clear()
         Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1024, writable: true })
         window.history.pushState({}, '', '/')
@@ -79,6 +114,8 @@ describe('App', () => {
 
         expect(localStorage.getItem('token')).toBeNull()
         expect(localStorage.getItem('username')).toBeNull()
+        const logoutRequest = fetchMock.mock.calls.find(([input]) => String(input).endsWith('/api/auth/logout'))
+        expect((logoutRequest?.[1]?.headers as Headers).get('Authorization')).toBe('Bearer mock-token')
         expect(window.location.pathname).toBe('/account/login')
         expect(new URLSearchParams(window.location.search).get('redirect')).toBe('/chunks')
     })
@@ -119,8 +156,34 @@ describe('App', () => {
         expect(await screen.findByText('学生成绩知识库')).toBeInTheDocument()
         expect(screen.getByText('demo-user')).toBeInTheDocument()
         expect(window.location.pathname).toBe('/knowledge-bases')
-        expect(localStorage.getItem('token')).toBe('mock-token')
+        expect(localStorage.getItem('token')).toBe('test-access-token')
         expect(localStorage.getItem('username')).toBe('demo-user')
+    })
+
+    it('登录失败时展示后端错误且不创建会话', async () => {
+        fetchMock.mockResolvedValueOnce(jsonResponse({ error: 'Unauthorized', message: '用户名或密码错误', statusCode: 401 }, 401))
+        window.history.pushState({}, '', '/account/login')
+        render(<App />)
+
+        fireEvent.change(screen.getByLabelText('用户名'), { target: { value: 'demo-user' } })
+        fireEvent.change(screen.getByLabelText('密码'), { target: { value: 'wrong-password' } })
+        fireEvent.click(screen.getByRole('button', { name: '登录' }))
+
+        expect(await screen.findByText('用户名或密码错误')).toBeInTheDocument()
+        expect(localStorage.getItem('token')).toBeNull()
+        expect(window.location.pathname).toBe('/account/login')
+    })
+
+    it('受保护请求返回 401 时清理会话并返回登录页', async () => {
+        localStorage.setItem('token', 'expired-token')
+        window.history.pushState({}, '', '/knowledge-bases')
+        render(<App />)
+        fetchMock.mockResolvedValueOnce(jsonResponse({ error: 'Unauthorized', message: '登录状态已失效', statusCode: 401 }, 401))
+
+        await expect(currentUser()).rejects.toMatchObject({ status: 401 })
+        await waitFor(() => expect(window.location.pathname).toBe('/account/login'))
+        expect(localStorage.getItem('token')).toBeNull()
+        expect(new URLSearchParams(window.location.search).get('redirect')).toBe('/knowledge-bases')
     })
 
     it('知识库页支持名称搜索和本地创建', () => {

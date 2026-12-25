@@ -1,9 +1,10 @@
 import type { ReactElement } from 'react'
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { createBrowserRouter, Navigate, RouterProvider } from 'react-router-dom'
 
 import { Toaster } from './components/ui/toaster'
 import { WorkspaceLayout } from './layouts/WorkspaceLayout'
+import { AUTH_SESSION_CHANGED_EVENT, getAuthToken } from './lib/auth-session'
 import { AuthPage } from './pages/auth/AuthPage'
 import { ChunksPage } from './pages/chunks/ChunksPage'
 import { DebugPage } from './pages/debug/DebugPage'
@@ -12,7 +13,15 @@ import { KnowledgeBasesPage } from './pages/knowledge/KnowledgeBasesPage'
 import { KnowledgeQaPage } from './pages/qa/KnowledgeQaPage'
 
 function AuthRoute({ children }: { children: ReactElement }) {
-    if (!localStorage.getItem('token')) {
+    const [token, setToken] = useState(getAuthToken)
+
+    useEffect(() => {
+        const updateToken = () => setToken(getAuthToken())
+        window.addEventListener(AUTH_SESSION_CHANGED_EVENT, updateToken)
+        return () => window.removeEventListener(AUTH_SESSION_CHANGED_EVENT, updateToken)
+    }, [])
+
+    if (!token) {
         const redirect = `${window.location.pathname}${window.location.search}`
         return <Navigate to={`/account/login?redirect=${encodeURIComponent(redirect)}`} replace />
     }

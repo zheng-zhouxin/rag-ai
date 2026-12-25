@@ -6,8 +6,11 @@ dotenv
 doubao
 esbuild
 eslint
+healthcheck
 husky
+isready
 nestjs
+pgvector
 pnpm
 postgresql
 prettier

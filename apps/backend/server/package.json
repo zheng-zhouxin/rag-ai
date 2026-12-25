@@ -12,15 +12,32 @@
         "clean": "rimraf dist"
     },
     "dependencies": {
+        "@zzx-rag-ai/contracts": "workspace:*",
         "@nestjs/common": "^11.1.9",
+        "@nestjs/config": "^4.0.4",
         "@nestjs/core": "^11.1.9",
+        "@nestjs/jwt": "^11.0.2",
+        "@nestjs/passport": "^11.0.5",
         "@nestjs/platform-express": "^11.1.9",
+        "@nestjs/typeorm": "^11.0.3",
+        "bcryptjs": "^3.0.3",
+        "class-transformer": "^0.5.1",
+        "class-validator": "^0.15.1",
         "dotenv": "^17.2.3",
+        "passport": "^0.7.0",
+        "passport-jwt": "^4.0.1",
+        "passport-local": "^1.0.0",
+        "pg": "^8.22.0",
         "reflect-metadata": "^0.2.2",
-        "rxjs": "^7.8.2"
+        "rxjs": "^7.8.2",
+        "typeorm": "^1.1.0"
     },
     "devDependencies": {
+        "@nestjs/testing": "^11.1.28",
         "@types/node": "^22.15.0",
+        "@types/passport-jwt": "^4.0.1",
+        "@types/passport-local": "^1.0.38",
+        "@types/pg": "^8.20.3",
         "tsx": "^4.20.6",
         "typescript": "^5.9.3",
         "vitest": "^4.0.14"

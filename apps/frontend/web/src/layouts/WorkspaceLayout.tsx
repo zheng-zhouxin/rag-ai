@@ -20,6 +20,8 @@ import {
     useSidebar,
 } from '../components/ui'
 import { useToast } from '../hooks/use-toast'
+import { clearAuthSession, getStoredUsername } from '../lib/auth-session'
+import { logout } from '../services/auth'
 
 const navigationItems = [
     { label: '知识库', to: '/knowledge-bases', icon: Database },
@@ -34,7 +36,7 @@ function WorkspaceSidebar() {
     const navigate = useNavigate()
     const { toast } = useToast()
     const { isMobile, setOpenMobile } = useSidebar()
-    const username = localStorage.getItem('username')?.trim() || '妙码用户'
+    const username = getStoredUsername()?.trim() || '用户'
 
     const closeMobileSidebar = () => {
         if (isMobile) {
@@ -45,8 +47,8 @@ function WorkspaceSidebar() {
     const handleLogout = () => {
         const redirect = `${location.pathname}${location.search}`
 
-        localStorage.removeItem('token')
-        localStorage.removeItem('username')
+        void logout().catch(() => undefined)
+        clearAuthSession()
         toast({ title: '退出登录' })
         navigate(`/account/login?redirect=${encodeURIComponent(redirect)}`, { replace: true })
     }
@@ -58,11 +60,11 @@ function WorkspaceSidebar() {
                     <NavLink
                         to="/knowledge-bases"
                         className="flex min-w-0 items-center gap-2"
-                        aria-label="妙码知识库首页"
+                        aria-label="知识库首页"
                         onClick={closeMobileSidebar}
                     >
                         <img src="/logo.png" alt="" className="size-8 shrink-0 rounded-lg" />
-                        <span className="truncate text-lg font-semibold">妙码知识库</span>
+                        <span className="truncate text-lg font-semibold">知识库</span>
                     </NavLink>
                 </div>
             </SidebarHeader>
@@ -99,7 +101,7 @@ function WorkspaceSidebar() {
                             </Avatar>
                             <div className="min-w-0 leading-tight">
                                 <p className="truncate text-sm font-medium">{username}</p>
-                                <p className="truncate text-xs text-muted-foreground">妙码学院</p>
+                                <p className="truncate text-xs text-muted-foreground">XXX公司</p>
                             </div>
                         </div>
                     </SidebarMenuItem>
