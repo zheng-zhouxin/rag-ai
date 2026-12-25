@@ -1,14 +1,52 @@
-import { CheckCircle2, FileSpreadsheet, Search, Upload } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { AlertCircle, CheckCircle2, Clock3, FileSpreadsheet, LoaderCircle, Search, Upload } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 
 import { Badge, Button, Card, Input, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../components/ui'
 import { useKnowledgeBaseContext } from '../../layouts/knowledge-base-context'
-import { getStrategyLabel } from './document-model'
+import { ApiRequestError } from '../../services/api'
+import { listDocuments } from '../../services/documents'
+import { type DocumentItem, formatLocalDateTime, getStrategyLabel } from './document-model'
+
+const statusLabels: Record<DocumentItem['status'], string> = {
+    pending: '等待处理',
+    processing: '处理中',
+    completed: '处理完成',
+    failed: '处理失败',
+}
 
 export function DocumentsPage() {
-    const { knowledgeBase, documents } = useKnowledgeBaseContext()
+    const { knowledgeBase } = useKnowledgeBaseContext()
+    const [documents, setDocuments] = useState<DocumentItem[]>([])
+    const [loading, setLoading] = useState(true)
+    const [error, setError] = useState('')
     const [keyword, setKeyword] = useState('')
+
+    useEffect(() => {
+        let active = true
+
+        void listDocuments(knowledgeBase.id)
+            .then(response => {
+                if (active) {
+                    setDocuments(response.data)
+                    setError('')
+                }
+            })
+            .catch(requestError => {
+                if (active) {
+                    setError(requestError instanceof ApiRequestError ? requestError.message : '文档列表加载失败')
+                }
+            })
+            .finally(() => {
+                if (active) {
+                    setLoading(false)
+                }
+            })
+
+        return () => {
+            active = false
+        }
+    }, [knowledgeBase.id])
 
     const filteredDocuments = useMemo(() => {
         const normalizedKeyword = keyword.trim().toLocaleLowerCase()
@@ -59,7 +97,22 @@ export function DocumentsPage() {
                         </TableRow>
                     </TableHeader>
                     <TableBody>
-                        {filteredDocuments.length === 0 ? (
+                        {loading ? (
+                            <TableRow>
+                                <TableCell colSpan={7} className="h-24 text-center text-muted-foreground">
+                                    <span className="inline-flex items-center gap-2">
+                                        <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
+                                        正在加载文档
+                                    </span>
+                                </TableCell>
+                            </TableRow>
+                        ) : error ? (
+                            <TableRow>
+                                <TableCell colSpan={7} className="h-24 text-center text-sm text-destructive">
+                                    {error}
+                                </TableCell>
+                            </TableRow>
+                        ) : filteredDocuments.length === 0 ? (
                             <TableRow>
                                 <TableCell colSpan={7} className="h-24 text-center text-muted-foreground">
                                     暂无匹配的文档
@@ -82,15 +135,23 @@ export function DocumentsPage() {
                                         </div>
                                     </TableCell>
                                     <TableCell>
-                                        <Badge variant="secondary">
-                                            <CheckCircle2 aria-hidden="true" />
-                                            处理完成
+                                        <Badge variant={document.status === 'failed' ? 'destructive' : 'secondary'}>
+                                            {document.status === 'completed' ? (
+                                                <CheckCircle2 aria-hidden="true" />
+                                            ) : document.status === 'failed' ? (
+                                                <AlertCircle aria-hidden="true" />
+                                            ) : document.status === 'processing' ? (
+                                                <LoaderCircle className="animate-spin" aria-hidden="true" />
+                                            ) : (
+                                                <Clock3 aria-hidden="true" />
+                                            )}
+                                            {statusLabels[document.status]}
                                         </Badge>
                                     </TableCell>
                                     <TableCell>{getStrategyLabel(document.strategy)}</TableCell>
                                     <TableCell>{document.chunkCount}</TableCell>
                                     <TableCell>{document.importType}</TableCell>
-                                    <TableCell>{document.updatedAt}</TableCell>
+                                    <TableCell>{formatLocalDateTime(new Date(document.updatedAt))}</TableCell>
                                     <TableCell className="text-right">
                                         <Button variant="link" size="sm" asChild>
                                             <Link to={`/knowledge-bases/${knowledgeBase.id}/chunks`}>切片详情</Link>

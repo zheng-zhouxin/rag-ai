@@ -1,14 +1,6 @@
-export type ChunkStrategy = 'intelligent' | 'length' | 'page' | 'heading'
+import type { ChunkStrategy } from '@zzx-rag-ai/contracts'
 
-export type DocumentItem = {
-    id: string
-    name: string
-    status: 'completed'
-    strategy: ChunkStrategy
-    chunkCount: number
-    importType: '本地上传'
-    updatedAt: string
-}
+export type { ChunkStrategy, DocumentItem } from '@zzx-rag-ai/contracts'
 
 export const chunkStrategies: Array<{ value: ChunkStrategy; label: string; description: string }> = [
     { value: 'intelligent', label: '智能切分', description: '根据语义和段落结构自动识别内容边界，适合大多数混合格式文档。' },
@@ -17,21 +9,7 @@ export const chunkStrategies: Array<{ value: ChunkStrategy; label: string; descr
     { value: 'heading', label: '标题切分', description: '识别标题层级并按章节组织内容，适合规范的 Markdown 或技术文档。' },
 ]
 
-export const supportedDocumentExtensions = [
-    'csv',
-    'doc',
-    'docx',
-    'jpeg',
-    'jpg',
-    'markdown',
-    'md',
-    'pdf',
-    'png',
-    'txt',
-    'webp',
-    'xls',
-    'xlsx',
-]
+export const supportedDocumentExtensions = ['csv', 'docx', 'jpeg', 'jpg', 'markdown', 'md', 'pdf', 'png', 'txt', 'webp', 'xls', 'xlsx']
 
 export const acceptedDocumentTypes = supportedDocumentExtensions.map(extension => `.${extension}`).join(',')
 

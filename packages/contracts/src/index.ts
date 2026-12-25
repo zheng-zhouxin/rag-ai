@@ -52,6 +52,47 @@ export type KnowledgeBaseResponse = ApiSuccess<KnowledgeBase>
 
 export type DeleteKnowledgeBaseResponse = ApiSuccess<{ id: number }>
 
+export type ChunkStrategy = 'intelligent' | 'length' | 'page' | 'heading'
+
+export type DocumentStatus = 'pending' | 'processing' | 'completed' | 'failed'
+
+export type DocumentItem = {
+    id: number
+    knowledgeBaseId: number
+    name: string
+    status: DocumentStatus
+    strategy: ChunkStrategy
+    chunkSize: number
+    chunkOverlap: number
+    chunkCount: number
+    importType: string
+    mimeType: string
+    fileSize: number
+    errorMessage: string | null
+    createdAt: string
+    updatedAt: string
+}
+
+export type ChunkItem = {
+    id: number
+    knowledgeBaseId: number
+    documentId: number
+    chunkNo: number
+    sourceName: string
+    content: string
+    charCount: number
+    embedded: boolean
+    metadata: Record<string, unknown>
+    createdAt: string
+    updatedAt: string
+}
+
+export type DocumentListResponse = ApiSuccess<DocumentItem[]>
+
+export type DocumentResponse = ApiSuccess<DocumentItem>
+
+export type ChunkListResponse = ApiSuccess<ChunkItem[]>
+
 export type ApiErrorResponse = {
     error: string
     message: string | string[]

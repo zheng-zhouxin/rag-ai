@@ -6,11 +6,13 @@ import { Link, useNavigate } from 'react-router-dom'
 import { Button, Input, Label } from '../../components/ui'
 import { useToast } from '../../hooks/use-toast'
 import { useKnowledgeBaseContext } from '../../layouts/knowledge-base-context'
+import { ApiRequestError } from '../../services/api'
+import { uploadDocument } from '../../services/documents'
 import { ChunkStrategySelector } from './ChunkStrategySelector'
-import { acceptedDocumentTypes, type ChunkStrategy, formatLocalDateTime, supportedDocumentExtensions } from './document-model'
+import { acceptedDocumentTypes, type ChunkStrategy, supportedDocumentExtensions } from './document-model'
 
 export function UploadDocumentPage() {
-    const { knowledgeBase, documents, addDocument } = useKnowledgeBaseContext()
+    const { knowledgeBase } = useKnowledgeBaseContext()
     const navigate = useNavigate()
     const { toast } = useToast()
     const [file, setFile] = useState<File | null>(null)
@@ -19,6 +21,8 @@ export function UploadDocumentPage() {
     const [chunkOverlap, setChunkOverlap] = useState('100')
     const [fileError, setFileError] = useState('')
     const [configError, setConfigError] = useState('')
+    const [uploadError, setUploadError] = useState('')
+    const [isSubmitting, setIsSubmitting] = useState(false)
     const documentsPath = `/knowledge-bases/${knowledgeBase.id}/documents`
 
     const handleFileChange = (event: ChangeEvent<HTMLInputElement>) => {
@@ -41,7 +45,7 @@ export function UploadDocumentPage() {
         event.target.value = ''
     }
 
-    const handleComplete = () => {
+    const handleComplete = async () => {
         if (!file) {
             setFileError('请先选择需要上传的文档')
             return
@@ -61,17 +65,23 @@ export function UploadDocumentPage() {
             return
         }
 
-        addDocument({
-            id: `doc-${knowledgeBase.id}-${documents.length + 1}`,
-            name: file.name,
-            status: 'completed',
-            strategy,
-            chunkCount: 2,
-            importType: '本地上传',
-            updatedAt: formatLocalDateTime(new Date()),
-        })
-        toast({ variant: 'success', title: '文档上传完成', description: `${file.name} 已完成切分并加入文档列表。` })
-        void navigate(documentsPath)
+        setIsSubmitting(true)
+        setUploadError('')
+        try {
+            await uploadDocument(knowledgeBase.id, file, {
+                strategy,
+                chunkSize: normalizedChunkSize,
+                chunkOverlap: normalizedChunkOverlap,
+            })
+            toast({ variant: 'success', title: '文档上传成功', description: `${file.name} 已保存，等待后续处理。` })
+            void navigate(documentsPath)
+        } catch (requestError) {
+            const message = requestError instanceof ApiRequestError ? requestError.message : '文档上传失败，请稍后重试'
+            setUploadError(message)
+            toast({ variant: 'destructive', title: '文档上传失败', description: message })
+        } finally {
+            setIsSubmitting(false)
+        }
     }
 
     return (
@@ -177,6 +187,11 @@ export function UploadDocumentPage() {
                                 {configError}
                             </p>
                         )}
+                        {uploadError && (
+                            <p role="alert" className="text-sm text-destructive">
+                                {uploadError}
+                            </p>
+                        )}
                     </section>
                 </div>
             </div>
@@ -189,8 +204,8 @@ export function UploadDocumentPage() {
                 <Button variant="outline" asChild>
                     <Link to={documentsPath}>取消</Link>
                 </Button>
-                <Button type="button" disabled={!file} onClick={handleComplete}>
-                    完成
+                <Button type="button" disabled={!file || isSubmitting} onClick={() => void handleComplete()}>
+                    {isSubmitting ? '上传中...' : '完成'}
                 </Button>
             </div>
         </div>

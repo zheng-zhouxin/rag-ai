@@ -16,7 +16,6 @@ import {
     TabsTrigger,
 } from '../components/ui'
 import { WorkspacePage } from '../components/workspace/WorkspacePage'
-import type { DocumentItem } from '../pages/documents/document-model'
 import { ApiRequestError } from '../services/api'
 import { getKnowledgeBase } from '../services/knowledge-bases'
 
@@ -103,21 +102,12 @@ export function KnowledgeBaseLayout() {
         knowledgeBase: KnowledgeBase | null
         error: string
     } | null>(null)
-    const [documentsByKnowledgeBase, setDocumentsByKnowledgeBase] = useState<Record<number, DocumentItem[]>>({})
     const currentLoadResult = loadResult?.knowledgeBaseId === parsedKnowledgeBaseId ? loadResult : null
     const knowledgeBase = currentLoadResult?.knowledgeBase ?? null
     const error = currentLoadResult?.error ?? ''
     const loading = hasValidKnowledgeBaseId && !currentLoadResult
     const isUploadPage = location.pathname.endsWith('/documents/upload')
     const activeSection = getSection(location.pathname)
-    const documents = documentsByKnowledgeBase[parsedKnowledgeBaseId] ?? []
-
-    const addDocument = (document: DocumentItem) => {
-        setDocumentsByKnowledgeBase(current => ({
-            ...current,
-            [parsedKnowledgeBaseId]: [...(current[parsedKnowledgeBaseId] ?? []), document],
-        }))
-    }
 
     useEffect(() => {
         if (!hasValidKnowledgeBaseId) {
@@ -181,7 +171,7 @@ export function KnowledgeBaseLayout() {
             <div className={isUploadPage ? 'flex h-full min-h-0 flex-col' : 'grid gap-6'}>
                 {!isUploadPage && <KnowledgeBaseTabs knowledgeBase={knowledgeBase} activeSection={activeSection} />}
                 <div className={isUploadPage ? 'min-h-0 flex-1' : undefined}>
-                    <Outlet key={knowledgeBase.id} context={{ knowledgeBase, documents, addDocument }} />
+                    <Outlet key={knowledgeBase.id} context={{ knowledgeBase }} />
                 </div>
             </div>
         </WorkspacePage>

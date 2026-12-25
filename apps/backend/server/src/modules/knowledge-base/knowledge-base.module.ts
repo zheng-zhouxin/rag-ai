@@ -9,5 +9,6 @@ import { KnowledgeBaseService } from './knowledge-base.service.js'
     imports: [TypeOrmModule.forFeature([KnowledgeBaseEntity])],
     controllers: [KnowledgeBaseController],
     providers: [KnowledgeBaseService],
+    exports: [KnowledgeBaseService],
 })
 export class KnowledgeBaseModule {}

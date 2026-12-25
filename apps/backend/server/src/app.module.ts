@@ -4,6 +4,7 @@ import { TypeOrmModule } from '@nestjs/typeorm'
 
 import { AppController } from './app.controller.js'
 import { AuthModule } from './modules/auth/auth.module.js'
+import { DocumentModule } from './modules/document/document.module.js'
 import { KnowledgeBaseModule } from './modules/knowledge-base/knowledge-base.module.js'
 import { UserModule } from './modules/user/user.module.js'
 
@@ -26,6 +27,7 @@ import { UserModule } from './modules/user/user.module.js'
         UserModule,
         AuthModule,
         KnowledgeBaseModule,
+        DocumentModule,
     ],
     controllers: [AppController],
 })

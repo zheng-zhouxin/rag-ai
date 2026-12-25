@@ -22,13 +22,32 @@ const initialKnowledgeBase = {
     updatedAt: '2026-08-03T08:00:00.000Z',
 }
 
+const initialChunk = {
+    id: 11,
+    knowledgeBaseId: 1,
+    documentId: 1,
+    chunkNo: 0,
+    sourceName: '成绩资料.md',
+    content: '学生姓名: 张三\n成绩: 100',
+    charCount: 23,
+    embedded: true,
+    metadata: { strategy: 'intelligent' },
+    createdAt: '2026-08-03T08:00:00.000Z',
+    updatedAt: '2026-08-03T08:00:00.000Z',
+}
+
 describe('App', () => {
+    let mockDocuments: Array<Record<string, unknown>>
+    let mockChunks: Array<Record<string, unknown>>
+
     beforeEach(() => {
         fetchMock.mockReset()
+        mockDocuments = []
+        mockChunks = [initialChunk]
         fetchMock.mockImplementation(async (input, init) => {
             const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
             const method = init?.method ?? 'GET'
-            const requestBody = init?.body ? (JSON.parse(String(init.body)) as Record<string, string>) : undefined
+            const requestBody = typeof init?.body === 'string' ? (JSON.parse(init.body) as Record<string, string>) : undefined
 
             if (url.endsWith('/api/user/register') && requestBody) {
                 return jsonResponse({ data: { id: 1, username: requestBody.username }, success: true })
@@ -82,6 +101,42 @@ describe('App', () => {
             if (url.endsWith('/api/knowledge-bases/2') && method === 'DELETE') {
                 return jsonResponse({ data: { id: 2 }, success: true })
             }
+            if (url.endsWith('/api/knowledge-bases/1/documents') && method === 'GET') {
+                return jsonResponse({ data: mockDocuments, success: true })
+            }
+            if (url.endsWith('/api/knowledge-bases/1/documents') && method === 'POST' && init?.body instanceof FormData) {
+                const formData = init.body
+                const upload = formData.get('file')
+                const document = {
+                    id: 2,
+                    knowledgeBaseId: 1,
+                    name: upload instanceof File ? upload.name : '上传文档.pdf',
+                    status: 'completed',
+                    strategy: formData.get('strategy') ?? 'intelligent',
+                    chunkSize: Number(formData.get('chunkSize') ?? 1000),
+                    chunkOverlap: Number(formData.get('chunkOverlap') ?? 100),
+                    chunkCount: 1,
+                    importType: '本地上传',
+                    mimeType: upload instanceof File ? upload.type : 'application/pdf',
+                    fileSize: upload instanceof File ? upload.size : 0,
+                    errorMessage: null,
+                    createdAt: '2026-08-03T08:00:00.000Z',
+                    updatedAt: '2026-08-03T08:00:00.000Z',
+                }
+                mockDocuments.push(document)
+                mockChunks.push({
+                    ...initialChunk,
+                    id: 12,
+                    documentId: document.id,
+                    sourceName: document.name,
+                    content: 'course',
+                    charCount: 6,
+                })
+                return jsonResponse({ data: document, success: true }, 201)
+            }
+            if (url.endsWith('/api/knowledge-bases/1/chunks') && method === 'GET') {
+                return jsonResponse({ data: mockChunks, success: true })
+            }
             return jsonResponse({ error: 'Not Found', message: '接口不存在', statusCode: 404 }, 404)
         })
         vi.stubGlobal('fetch', fetchMock)
@@ -94,7 +149,7 @@ describe('App', () => {
         render(<App />)
 
         expect(window.location.pathname).toBe('/account/login')
-        expect(screen.getByRole('heading', { name: '妙码知识库' })).toBeInTheDocument()
+        expect(screen.getByRole('heading', { name: '知识库' })).toBeInTheDocument()
         expect(screen.getByText('“让每一份知识都可检索，让每一次回答都有依据”')).toBeInTheDocument()
         expect(screen.getByRole('button', { name: '登录' })).toBeInTheDocument()
     })
@@ -104,7 +159,7 @@ describe('App', () => {
         render(<App />)
 
         expect(window.location.pathname).toBe('/knowledge-bases')
-        expect(screen.getByRole('link', { name: '妙码知识库首页' })).toBeInTheDocument()
+        expect(screen.getByRole('link', { name: '知识库首页' })).toBeInTheDocument()
         expect(screen.getByRole('heading', { name: '知识库' })).toBeInTheDocument()
         expect(await screen.findByText('学生成绩知识库')).toBeInTheDocument()
         expect(screen.getByText('共 1 个知识库')).toBeInTheDocument()
@@ -357,8 +412,8 @@ describe('App', () => {
 
         expect(await screen.findByRole('searchbox', { name: '搜索文档名称' })).toBeInTheDocument()
         expect(window.location.pathname).toBe('/knowledge-bases/1/documents')
-        expect(screen.getByRole('link', { name: 'course.pdf' })).toBeInTheDocument()
-        expect(screen.getByText('文档上传完成')).toBeInTheDocument()
+        expect(await screen.findByRole('link', { name: 'course.pdf' })).toBeInTheDocument()
+        expect(screen.getByText('文档上传成功')).toBeInTheDocument()
         expect(screen.getByRole('row', { name: /course\.pdf.*长度切分/ })).toBeInTheDocument()
         expect(screen.queryByRole('button', { name: '切分文档' })).not.toBeInTheDocument()
 
@@ -368,7 +423,7 @@ describe('App', () => {
         expect(within(tabs).getByRole('tab', { name: '切片管理' })).toHaveAttribute('aria-selected', 'true')
     })
 
-    it('切片页支持搜索、视图切换和本地新增', async () => {
+    it('切片页通过接口支持搜索和视图切换', async () => {
         localStorage.setItem('token', 'mock-token')
         window.history.pushState({}, '', '/knowledge-bases/1/chunks')
         render(<App />)
@@ -378,16 +433,7 @@ describe('App', () => {
         expect(screen.getByText('未找到匹配的切片')).toBeInTheDocument()
 
         fireEvent.change(searchInput, { target: { value: '' } })
-
-        fireEvent.click(screen.getByRole('button', { name: '新增切片' }))
-        const dialog = screen.getByRole('dialog')
-        fireEvent.click(within(dialog).getByRole('button', { name: '保存' }))
-        expect(within(dialog).getByRole('alert')).toHaveTextContent('请输入切片内容')
-
-        fireEvent.change(within(dialog).getByLabelText('切片内容'), { target: { value: '课程名称: RAG 实战' } })
-        fireEvent.click(within(dialog).getByRole('button', { name: '保存' }))
-        expect(screen.getByText('课程名称: RAG 实战')).toBeInTheDocument()
-        expect(screen.getByText('切片新增成功')).toBeInTheDocument()
+        expect(await screen.findByText(/学生姓名: 张三/)).toBeInTheDocument()
 
         fireEvent.click(screen.getByLabelText('表格视图'))
         expect(screen.getByRole('columnheader', { name: '字符数' })).toBeInTheDocument()
