@@ -201,6 +201,27 @@ describe('App', () => {
                 mockChunks = mockChunks.filter(chunk => chunk.id !== chunkId)
                 return jsonResponse({ data: { id: chunkId }, success: true })
             }
+            if (url.endsWith('/api/retrieval/search') && method === 'POST') {
+                return jsonResponse({
+                    data: {
+                        query: '张三 成绩是多少？',
+                        params: requestBody,
+                        results: [
+                            {
+                                chunkId: 11,
+                                knowledgeBaseId: 1,
+                                knowledgeBaseName: '张三',
+                                documentId: 1,
+                                sourceName: '成绩资料.md',
+                                content: '学生姓名: 张三\n成绩: 100',
+                                score: 0.99,
+                                metadata: {},
+                            },
+                        ],
+                    },
+                    success: true,
+                })
+            }
             return jsonResponse({ error: 'Not Found', message: '接口不存在', statusCode: 404 }, 404)
         })
         vi.stubGlobal('fetch', fetchMock)
@@ -438,6 +459,7 @@ describe('App', () => {
         render(<App />)
 
         const searchInput = await screen.findByRole('searchbox', { name: '搜索文档名称' })
+        expect(screen.getByRole('region', { name: '文档列表' })).toHaveClass('min-h-0', 'flex-1', 'overflow-y-auto')
         fireEvent.change(searchInput, { target: { value: 'missing' } })
         expect(screen.getByText('暂无匹配的文档')).toBeInTheDocument()
 
@@ -486,6 +508,7 @@ describe('App', () => {
             expect.stringMatching(/documents\/2\/vectorize$/),
             expect.objectContaining({ method: 'POST' })
         )
+
         fireEvent.click(screen.getByRole('link', { name: 'course.pdf' }))
         expect(`${window.location.pathname}${window.location.search}`).toBe('/knowledge-bases/1/chunks?documentId=2')
         const tabs = await screen.findByRole('tablist', { name: '知识库内容' })
@@ -527,7 +550,7 @@ describe('App', () => {
         const documentSelect = screen.getByRole('combobox', { name: '筛选文档' })
         expect(documentSelect).toHaveTextContent('全部文档')
         expect(await screen.findByText('共 2 个切片')).toBeInTheDocument()
-        expect(screen.getByRole('list', { name: '切片列表' })).toBeInTheDocument()
+        expect(screen.getByRole('list', { name: '切片列表' })).toHaveClass('min-h-0', 'flex-1', 'overflow-y-auto')
         expect(screen.queryByLabelText('卡片视图')).not.toBeInTheDocument()
         expect(screen.queryByLabelText('表格视图')).not.toBeInTheDocument()
 
@@ -563,10 +586,18 @@ describe('App', () => {
         expect(fetchMock).toHaveBeenCalledWith(expect.stringMatching(/chunks\/12$/), expect.objectContaining({ method: 'DELETE' }))
     })
 
-    it('检索调试页支持参数调整并展示静态结果', () => {
+    it('检索调试页支持添加知识库、调整参数并展示真实接口结果', async () => {
         localStorage.setItem('token', 'mock-token')
         window.history.pushState({}, '', '/debug')
         render(<App />)
+
+        expect(await screen.findByText('添加需要参与检索的知识库')).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: '检索' })).toBeDisabled()
+        fireEvent.click(screen.getByRole('button', { name: '添加' }))
+        const knowledgeBaseDialog = screen.getByRole('dialog')
+        fireEvent.click(within(knowledgeBaseDialog).getByRole('button', { name: /张三/ }))
+        fireEvent.click(within(knowledgeBaseDialog).getByRole('button', { name: '添加所选知识库' }))
+        expect(screen.getByText('权重 1.0')).toBeInTheDocument()
 
         const topKInput = screen.getByLabelText('结果返回数量', { selector: 'input' })
         fireEvent.change(topKInput, { target: { value: '3' } })
@@ -580,9 +611,21 @@ describe('App', () => {
         expect(screen.getByText('豆包 Remark Rerank')).toBeInTheDocument()
 
         fireEvent.click(screen.getByRole('button', { name: '检索' }))
-        expect(screen.getByText(/学生姓名: 张三/)).toBeInTheDocument()
+        expect(await screen.findByText(/学生姓名: 张三/)).toBeInTheDocument()
         expect(screen.getByText('相似度 0.99')).toBeInTheDocument()
         expect(screen.getByText('检索完成')).toBeInTheDocument()
+        const retrievalRequest = fetchMock.mock.calls.find(
+            ([input, init]) => String(input).endsWith('/api/retrieval/search') && init?.method === 'POST'
+        )
+        expect(JSON.parse(String(retrievalRequest?.[1]?.body))).toEqual({
+            query: '张三 成绩是多少？',
+            knowledgeBases: [{ knowledgeBaseId: 1, weight: 1 }],
+            topK: 3,
+            minScore: 0,
+            denseWeight: 0.5,
+            rerank: true,
+            rerankModel: 'doubao-rerank',
+        })
 
         fireEvent.click(screen.getByRole('button', { name: '创建服务' }))
         expect(screen.getByRole('heading', { name: '创建服务调用' })).toBeInTheDocument()
@@ -591,8 +634,29 @@ describe('App', () => {
 
         fireEvent.click(screen.getByRole('button', { name: 'API 调用' }))
         expect(screen.getByRole('heading', { name: 'API 调用' })).toBeInTheDocument()
-        expect(screen.getByText('/api/service-calls/knowledge-retrieval/search')).toBeInTheDocument()
+        expect(screen.getByText('/api/retrieval/search')).toBeInTheDocument()
         expect(screen.getByText('rag_demo_key')).toBeInTheDocument()
+    })
+
+    it('刷新检索调试页后恢复已选择的知识库', async () => {
+        localStorage.setItem('token', 'mock-token')
+        localStorage.setItem('username', 'demo-user')
+        window.history.pushState({}, '', '/debug')
+        const firstRender = render(<App />)
+
+        await screen.findByText('添加需要参与检索的知识库')
+        fireEvent.click(screen.getByRole('button', { name: '添加' }))
+        const dialog = screen.getByRole('dialog')
+        fireEvent.click(within(dialog).getByRole('button', { name: /张三/ }))
+        fireEvent.click(within(dialog).getByRole('button', { name: '添加所选知识库' }))
+        expect(screen.getByText('权重 1.0')).toBeInTheDocument()
+
+        firstRender.unmount()
+        render(<App />)
+
+        expect(await screen.findByText('权重 1.0')).toBeInTheDocument()
+        expect(screen.getByText('(1/15)')).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: '检索' })).toBeEnabled()
     })
 
     it('知识问答页按聊天消息列表展示并支持本地提问', () => {

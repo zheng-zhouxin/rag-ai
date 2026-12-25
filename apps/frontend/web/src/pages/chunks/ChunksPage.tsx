@@ -134,8 +134,8 @@ export function ChunksPage() {
     }
 
     return (
-        <div className="grid min-w-0 gap-6">
-            <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex h-full min-h-0 min-w-0 flex-col gap-6">
+            <div className="flex shrink-0 flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                 <span className="text-sm text-muted-foreground">共 {filteredChunks.length} 个切片</span>
 
                 <div className="grid w-full gap-2 sm:grid-cols-2 xl:w-auto xl:grid-cols-[14rem_16rem]">
@@ -167,19 +167,21 @@ export function ChunksPage() {
             </div>
 
             {loading ? (
-                <div className="flex min-h-32 items-center justify-center gap-2 rounded-lg border text-sm text-muted-foreground">
+                <div className="flex min-h-0 flex-1 items-center justify-center gap-2 rounded-lg border text-sm text-muted-foreground">
                     <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
                     正在加载切片
                 </div>
             ) : error ? (
-                <div className="flex min-h-32 items-center justify-center gap-2 rounded-lg border text-sm text-destructive">
+                <div className="flex min-h-0 flex-1 items-center justify-center gap-2 rounded-lg border text-sm text-destructive">
                     <AlertCircle className="size-4" aria-hidden="true" />
                     {error}
                 </div>
             ) : filteredChunks.length === 0 ? (
-                <div className="rounded-lg border py-10 text-center text-sm text-muted-foreground">未找到匹配的切片</div>
+                <div className="grid min-h-0 flex-1 place-items-center rounded-lg border text-sm text-muted-foreground">
+                    未找到匹配的切片
+                </div>
             ) : (
-                <div role="list" aria-label="切片列表" className="min-w-0 overflow-hidden rounded-lg border bg-background">
+                <div role="list" aria-label="切片列表" className="min-h-0 min-w-0 flex-1 overflow-y-auto rounded-lg border bg-background">
                     {filteredChunks.map(chunk => (
                         <article key={chunk.id} role="listitem" className="group grid min-w-0 gap-3 border-b p-3 last:border-b-0 sm:p-4">
                             <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">

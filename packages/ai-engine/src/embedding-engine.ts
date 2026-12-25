@@ -55,6 +55,21 @@ export class EmbeddingEngine {
         }
     }
 
+    async embedQuery(query: string): Promise<number[]> {
+        try {
+            const vector = await this.getTextClient().embedQuery(query)
+            if (!vector.length || vector.some(value => !Number.isFinite(value))) {
+                throw new AiEngineError('查询向量化服务返回了无效结果')
+            }
+            return vector
+        } catch (error) {
+            if (error instanceof AiEngineError) {
+                throw error
+            }
+            throw new AiEngineError('查询向量化服务请求失败', { cause: error })
+        }
+    }
+
     private getTextClient() {
         if (this.textClient) {
             return this.textClient

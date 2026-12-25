@@ -100,8 +100,8 @@ export function DocumentsPage() {
     }
 
     return (
-        <div className="grid gap-5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex h-full min-h-0 flex-col gap-5">
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-3">
                     <Button asChild>
                         <Link to={`/knowledge-bases/${knowledgeBase.id}/documents/upload`}>
@@ -128,100 +128,102 @@ export function DocumentsPage() {
                 </div>
             </div>
 
-            <Card className="overflow-hidden py-0">
-                <Table>
-                    <TableHeader className="bg-muted/50">
-                        <TableRow>
-                            <TableHead>文档名称 / ID</TableHead>
-                            <TableHead>文档状态</TableHead>
-                            <TableHead>处理策略</TableHead>
-                            <TableHead>切片数</TableHead>
-                            <TableHead>导入方式</TableHead>
-                            <TableHead>更新时间</TableHead>
-                            <TableHead className="text-right">操作</TableHead>
-                        </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                        {loading ? (
+            <Card className="min-h-0 flex-1 gap-0 overflow-hidden py-0">
+                <div role="region" aria-label="文档列表" className="min-h-0 flex-1 overflow-y-auto">
+                    <Table>
+                        <TableHeader className="bg-muted/50">
                             <TableRow>
-                                <TableCell colSpan={7} className="h-24 text-center text-muted-foreground">
-                                    <span className="inline-flex items-center gap-2">
-                                        <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
-                                        正在加载文档
-                                    </span>
-                                </TableCell>
+                                <TableHead>文档名称 / ID</TableHead>
+                                <TableHead>文档状态</TableHead>
+                                <TableHead>处理策略</TableHead>
+                                <TableHead>切片数</TableHead>
+                                <TableHead>导入方式</TableHead>
+                                <TableHead>更新时间</TableHead>
+                                <TableHead className="text-right">操作</TableHead>
                             </TableRow>
-                        ) : error ? (
-                            <TableRow>
-                                <TableCell colSpan={7} className="h-24 text-center text-sm text-destructive">
-                                    {error}
-                                </TableCell>
-                            </TableRow>
-                        ) : filteredDocuments.length === 0 ? (
-                            <TableRow>
-                                <TableCell colSpan={7} className="h-24 text-center text-muted-foreground">
-                                    暂无匹配的文档
-                                </TableCell>
-                            </TableRow>
-                        ) : (
-                            filteredDocuments.map(document => (
-                                <TableRow key={document.id}>
-                                    <TableCell>
-                                        <div className="flex items-center gap-3">
-                                            <div className="grid size-9 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground">
-                                                <FileSpreadsheet className="size-4" aria-hidden="true" />
-                                            </div>
-                                            <div className="min-w-0">
-                                                <Button variant="link" asChild className="h-auto justify-start p-0 font-medium">
-                                                    <Link to={`/knowledge-bases/${knowledgeBase.id}/chunks?documentId=${document.id}`}>
-                                                        {document.name}
-                                                    </Link>
-                                                </Button>
-                                                <div className="mt-1 truncate text-xs text-muted-foreground">{document.id}</div>
-                                            </div>
-                                        </div>
-                                    </TableCell>
-                                    <TableCell>
-                                        <Badge variant={document.status === 'failed' ? 'destructive' : 'secondary'}>
-                                            {document.status === 'chunked' || document.status === 'completed' ? (
-                                                <CheckCircle2 aria-hidden="true" />
-                                            ) : document.status === 'failed' ? (
-                                                <AlertCircle aria-hidden="true" />
-                                            ) : document.status === 'processing' || document.status === 'embedding' ? (
-                                                <LoaderCircle className="animate-spin" aria-hidden="true" />
-                                            ) : (
-                                                <Clock3 aria-hidden="true" />
-                                            )}
-                                            {statusLabels[document.status]}
-                                        </Badge>
-                                    </TableCell>
-                                    <TableCell>{getStrategyLabel(document.strategy)}</TableCell>
-                                    <TableCell>{document.chunkCount}</TableCell>
-                                    <TableCell>{document.importType}</TableCell>
-                                    <TableCell>{formatLocalDateTime(new Date(document.updatedAt))}</TableCell>
-                                    <TableCell className="text-right">
-                                        <div className="inline-flex items-center gap-1">
-                                            <Button variant="link" size="sm" asChild>
-                                                <Link to={`/knowledge-bases/${knowledgeBase.id}/chunks?documentId=${document.id}`}>
-                                                    切片详情
-                                                </Link>
-                                            </Button>
-                                            <Button
-                                                type="button"
-                                                variant="ghost"
-                                                size="icon"
-                                                aria-label={`删除${document.name}`}
-                                                onClick={() => setDeleteTarget(document)}
-                                            >
-                                                <Trash2 aria-hidden="true" />
-                                            </Button>
-                                        </div>
+                        </TableHeader>
+                        <TableBody>
+                            {loading ? (
+                                <TableRow>
+                                    <TableCell colSpan={7} className="h-24 text-center text-muted-foreground">
+                                        <span className="inline-flex items-center gap-2">
+                                            <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
+                                            正在加载文档
+                                        </span>
                                     </TableCell>
                                 </TableRow>
-                            ))
-                        )}
-                    </TableBody>
-                </Table>
+                            ) : error ? (
+                                <TableRow>
+                                    <TableCell colSpan={7} className="h-24 text-center text-sm text-destructive">
+                                        {error}
+                                    </TableCell>
+                                </TableRow>
+                            ) : filteredDocuments.length === 0 ? (
+                                <TableRow>
+                                    <TableCell colSpan={7} className="h-24 text-center text-muted-foreground">
+                                        暂无匹配的文档
+                                    </TableCell>
+                                </TableRow>
+                            ) : (
+                                filteredDocuments.map(document => (
+                                    <TableRow key={document.id}>
+                                        <TableCell>
+                                            <div className="flex items-center gap-3">
+                                                <div className="grid size-9 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground">
+                                                    <FileSpreadsheet className="size-4" aria-hidden="true" />
+                                                </div>
+                                                <div className="min-w-0">
+                                                    <Button variant="link" asChild className="h-auto justify-start p-0 font-medium">
+                                                        <Link to={`/knowledge-bases/${knowledgeBase.id}/chunks?documentId=${document.id}`}>
+                                                            {document.name}
+                                                        </Link>
+                                                    </Button>
+                                                    <div className="mt-1 truncate text-xs text-muted-foreground">{document.id}</div>
+                                                </div>
+                                            </div>
+                                        </TableCell>
+                                        <TableCell>
+                                            <Badge variant={document.status === 'failed' ? 'destructive' : 'secondary'}>
+                                                {document.status === 'chunked' || document.status === 'completed' ? (
+                                                    <CheckCircle2 aria-hidden="true" />
+                                                ) : document.status === 'failed' ? (
+                                                    <AlertCircle aria-hidden="true" />
+                                                ) : document.status === 'processing' || document.status === 'embedding' ? (
+                                                    <LoaderCircle className="animate-spin" aria-hidden="true" />
+                                                ) : (
+                                                    <Clock3 aria-hidden="true" />
+                                                )}
+                                                {statusLabels[document.status]}
+                                            </Badge>
+                                        </TableCell>
+                                        <TableCell>{getStrategyLabel(document.strategy)}</TableCell>
+                                        <TableCell>{document.chunkCount}</TableCell>
+                                        <TableCell>{document.importType}</TableCell>
+                                        <TableCell>{formatLocalDateTime(new Date(document.updatedAt))}</TableCell>
+                                        <TableCell className="text-right">
+                                            <div className="inline-flex items-center gap-1">
+                                                <Button variant="link" size="sm" asChild>
+                                                    <Link to={`/knowledge-bases/${knowledgeBase.id}/chunks?documentId=${document.id}`}>
+                                                        切片详情
+                                                    </Link>
+                                                </Button>
+                                                <Button
+                                                    type="button"
+                                                    variant="ghost"
+                                                    size="icon"
+                                                    aria-label={`删除${document.name}`}
+                                                    onClick={() => setDeleteTarget(document)}
+                                                >
+                                                    <Trash2 aria-hidden="true" />
+                                                </Button>
+                                            </div>
+                                        </TableCell>
+                                    </TableRow>
+                                ))
+                            )}
+                        </TableBody>
+                    </Table>
+                </div>
             </Card>
 
             <Dialog open={Boolean(deleteTarget)} onOpenChange={open => !open && !deleting && setDeleteTarget(null)}>

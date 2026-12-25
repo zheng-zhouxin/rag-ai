@@ -100,6 +100,38 @@ export type DeleteDocumentResponse = ApiSuccess<{ id: number }>
 
 export type DeleteChunkResponse = ApiSuccess<{ id: number }>
 
+export type RetrievalKnowledgeBaseInput = {
+    knowledgeBaseId: number
+    weight: number
+}
+
+export type RetrievalSearchInput = {
+    query: string
+    knowledgeBases: RetrievalKnowledgeBaseInput[]
+    topK: number
+    minScore: number
+    denseWeight: number
+    rerank: boolean
+    rerankModel?: string
+}
+
+export type RetrievalResult = {
+    chunkId: number
+    knowledgeBaseId: number
+    knowledgeBaseName: string
+    documentId: number
+    sourceName: string
+    content: string
+    score: number
+    metadata: Record<string, unknown>
+}
+
+export type RetrievalSearchResponse = ApiSuccess<{
+    query: string
+    params: RetrievalSearchInput
+    results: RetrievalResult[]
+}>
+
 export type ApiErrorResponse = {
     error: string
     message: string | string[]

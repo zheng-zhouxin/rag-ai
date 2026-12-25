@@ -29,6 +29,14 @@ describe('EmbeddingEngine', () => {
         expect(client).toMatchObject({ model: 'doubao-embedding-vision' })
     })
 
+    it('使用同一嵌入模型向量化检索查询', async () => {
+        const embedQuery = vi.spyOn(OpenAIEmbeddings.prototype, 'embedQuery').mockResolvedValue([0.3, 0.4])
+        const engine = new EmbeddingEngine({ apiKey: 'test-key' })
+
+        await expect(engine.embedQuery('课程成绩')).resolves.toEqual([0.3, 0.4])
+        expect(embedQuery).toHaveBeenCalledWith('课程成绩')
+    })
+
     it('通过多模态嵌入接口处理图片', async () => {
         const fetchMock = vi.fn<typeof fetch>(
             async () =>

@@ -6,6 +6,7 @@ import { AppController } from './app.controller.js'
 import { AuthModule } from './modules/auth/auth.module.js'
 import { DocumentModule } from './modules/document/document.module.js'
 import { KnowledgeBaseModule } from './modules/knowledge-base/knowledge-base.module.js'
+import { RetrievalModule } from './modules/retrieval/retrieval.module.js'
 import { UserModule } from './modules/user/user.module.js'
 
 @Module({
@@ -28,6 +29,7 @@ import { UserModule } from './modules/user/user.module.js'
         AuthModule,
         KnowledgeBaseModule,
         DocumentModule,
+        RetrievalModule,
     ],
     controllers: [AppController],
 })

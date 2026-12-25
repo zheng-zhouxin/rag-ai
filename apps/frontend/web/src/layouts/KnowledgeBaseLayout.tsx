@@ -67,6 +67,7 @@ function KnowledgeBaseTabs({ knowledgeBase, activeSection }: { knowledgeBase: Kn
 
     return (
         <Tabs
+            className="shrink-0"
             value={activeSection}
             onValueChange={value => {
                 if (value === 'documents' || value === 'chunks') {
@@ -166,11 +167,11 @@ export function KnowledgeBaseLayout() {
     return (
         <WorkspacePage
             title={<KnowledgeBaseBreadcrumb knowledgeBase={knowledgeBase} isUploadPage={isUploadPage} />}
-            {...(isUploadPage ? { contentClassName: 'overflow-hidden pb-0 sm:pb-0' } : {})}
+            contentClassName={isUploadPage ? 'overflow-hidden pb-0 sm:pb-0' : 'overflow-hidden'}
         >
-            <div className={isUploadPage ? 'flex h-full min-h-0 flex-col' : 'grid gap-6'}>
+            <div className={isUploadPage ? 'flex h-full min-h-0 flex-col' : 'flex h-full min-h-0 flex-col gap-6'}>
                 {!isUploadPage && <KnowledgeBaseTabs knowledgeBase={knowledgeBase} activeSection={activeSection} />}
-                <div className={isUploadPage ? 'min-h-0 flex-1' : undefined}>
+                <div className="min-h-0 flex-1">
                     <Outlet key={knowledgeBase.id} context={{ knowledgeBase }} />
                 </div>
             </div>
