@@ -1,6 +1,6 @@
 # RAG AI
 
-当前版本提供项目底座、静态工作台和基础注册登录鉴权，不包含真实的知识库、文档解析、向量检索、问答或 LangChain 业务逻辑。
+当前版本提供项目底座、基础注册登录鉴权和按用户隔离的知识库管理。文档管理已建立知识库上下文入口，文档上传、解析、向量检索、问答和 LangChain 业务逻辑仍为后续版本内容。
 
 ## 技术栈
 
@@ -42,12 +42,20 @@ pnpm dev
 - Web：<http://localhost:5173>
 - API 健康检查：<http://localhost:3000/api/health>
 
-首次启动 PostgreSQL 时会自动创建 `vector` 扩展和用户表。基础鉴权接口：
+首次启动 PostgreSQL 时会自动创建 `vector` 扩展、用户表和知识库表。基础鉴权接口：
 
 - `POST /api/user/register`
 - `POST /api/auth/login`
 - `GET /api/currentUser`
 - `POST /api/auth/logout`
+
+知识库接口均需要通过 Bearer Token 鉴权，并且只允许访问当前用户自己的数据：
+
+- `GET /api/knowledge-bases`
+- `GET /api/knowledge-bases/:id`
+- `POST /api/knowledge-bases`
+- `PATCH /api/knowledge-bases/:id`
+- `DELETE /api/knowledge-bases/:id`
 
 ## 常用命令
 

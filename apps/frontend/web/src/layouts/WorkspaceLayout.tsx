@@ -1,5 +1,5 @@
 import { Database, FileText, Layers3, LogOut, MessageCircleQuestion, SearchCode } from 'lucide-react'
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { matchPath, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 
 import {
     Avatar,
@@ -23,14 +23,6 @@ import { useToast } from '../hooks/use-toast'
 import { clearAuthSession, getStoredUsername } from '../lib/auth-session'
 import { logout } from '../services/auth'
 
-const navigationItems = [
-    { label: '知识库', to: '/knowledge-bases', icon: Database },
-    { label: '文档管理', to: '/documents', icon: FileText },
-    { label: '切片管理', to: '/chunks', icon: Layers3 },
-    { label: '检索调试', to: '/debug', icon: SearchCode },
-    { label: '知识问答', to: '/qa', icon: MessageCircleQuestion },
-] as const
-
 function WorkspaceSidebar() {
     const location = useLocation()
     const navigate = useNavigate()
@@ -38,6 +30,23 @@ function WorkspaceSidebar() {
     const { isMobile, setOpenMobile } = useSidebar()
     const username = getStoredUsername()?.trim() || '用户'
 
+    const documentRouteMatch = matchPath('/knowledge-bases/:knowledgeBaseId/documents', location.pathname)
+    const knowledgeBaseId = documentRouteMatch?.params.knowledgeBaseId
+    const navigationItems = [
+        { label: '知识库', to: '/knowledge-bases', icon: Database },
+        ...(knowledgeBaseId
+            ? [
+                  {
+                      label: '文档管理',
+                      to: `/knowledge-bases/${knowledgeBaseId}/documents`,
+                      icon: FileText,
+                  },
+              ]
+            : []),
+        { label: '切片管理', to: '/chunks', icon: Layers3 },
+        { label: '检索调试', to: '/debug', icon: SearchCode },
+        { label: '知识问答', to: '/qa', icon: MessageCircleQuestion },
+    ]
     const closeMobileSidebar = () => {
         if (isMobile) {
             setOpenMobile(false)

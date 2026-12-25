@@ -12,21 +12,32 @@ const jsonResponse = (body: unknown, status = 200) =>
         headers: { 'Content-Type': 'application/json' },
     })
 
+const initialKnowledgeBase = {
+    id: 1,
+    name: '张三',
+    description: '学生成绩知识库',
+    documentCount: 0,
+    chunkCount: 0,
+    createdAt: '2026-08-03T08:00:00.000Z',
+    updatedAt: '2026-08-03T08:00:00.000Z',
+}
+
 describe('App', () => {
     beforeEach(() => {
         fetchMock.mockReset()
         fetchMock.mockImplementation(async (input, init) => {
             const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
-            const credentials = init?.body ? (JSON.parse(String(init.body)) as { username: string }) : undefined
+            const method = init?.method ?? 'GET'
+            const requestBody = init?.body ? (JSON.parse(String(init.body)) as Record<string, string>) : undefined
 
-            if (url.endsWith('/api/user/register') && credentials) {
-                return jsonResponse({ data: { id: 1, username: credentials.username }, success: true })
+            if (url.endsWith('/api/user/register') && requestBody) {
+                return jsonResponse({ data: { id: 1, username: requestBody.username }, success: true })
             }
-            if (url.endsWith('/api/auth/login') && credentials) {
+            if (url.endsWith('/api/auth/login') && requestBody) {
                 return jsonResponse({
                     data: {
                         access_token: 'test-access-token',
-                        user: { id: 1, username: credentials.username },
+                        user: { id: 1, username: requestBody.username },
                     },
                     success: true,
                 })
@@ -36,6 +47,40 @@ describe('App', () => {
             }
             if (url.endsWith('/api/currentUser')) {
                 return jsonResponse({ data: { id: 1, username: 'demo-user' }, success: true })
+            }
+            if (url.endsWith('/api/knowledge-bases') && method === 'POST' && requestBody) {
+                return jsonResponse(
+                    {
+                        data: {
+                            ...initialKnowledgeBase,
+                            id: 2,
+                            name: requestBody.name,
+                            description: requestBody.description || null,
+                        },
+                        success: true,
+                    },
+                    201
+                )
+            }
+            if (url.endsWith('/api/knowledge-bases') && method === 'GET') {
+                return jsonResponse({ data: [initialKnowledgeBase], success: true })
+            }
+            if (url.endsWith('/api/knowledge-bases/1') && method === 'GET') {
+                return jsonResponse({ data: initialKnowledgeBase, success: true })
+            }
+            if (url.endsWith('/api/knowledge-bases/2') && method === 'PATCH' && requestBody) {
+                return jsonResponse({
+                    data: {
+                        ...initialKnowledgeBase,
+                        id: 2,
+                        name: requestBody.name,
+                        description: requestBody.description || null,
+                    },
+                    success: true,
+                })
+            }
+            if (url.endsWith('/api/knowledge-bases/2') && method === 'DELETE') {
+                return jsonResponse({ data: { id: 2 }, success: true })
             }
             return jsonResponse({ error: 'Not Found', message: '接口不存在', statusCode: 404 }, 404)
         })
@@ -49,32 +94,49 @@ describe('App', () => {
         render(<App />)
 
         expect(window.location.pathname).toBe('/account/login')
-        expect(screen.getByRole('heading', { name: '知识库' })).toBeInTheDocument()
+        expect(screen.getByRole('heading', { name: '妙码知识库' })).toBeInTheDocument()
         expect(screen.getByText('“让每一份知识都可检索，让每一次回答都有依据”')).toBeInTheDocument()
         expect(screen.getByRole('button', { name: '登录' })).toBeInTheDocument()
     })
 
-    it('登录后打开 Docs 风格工作台与知识库静态页', () => {
+    it('登录后打开 Docs 风格工作台并加载当前用户的知识库', async () => {
         localStorage.setItem('token', 'mock-token')
         render(<App />)
 
         expect(window.location.pathname).toBe('/knowledge-bases')
-        expect(screen.getByRole('link', { name: '知识库首页' })).toBeInTheDocument()
+        expect(screen.getByRole('link', { name: '妙码知识库首页' })).toBeInTheDocument()
         expect(screen.getByRole('heading', { name: '知识库' })).toBeInTheDocument()
-        expect(screen.getByText('学生成绩知识库')).toBeInTheDocument()
+        expect(await screen.findByText('学生成绩知识库')).toBeInTheDocument()
         expect(screen.getByText('共 1 个知识库')).toBeInTheDocument()
         expect(screen.getByRole('link', { name: '知识库' })).toHaveAttribute('data-active', 'true')
+        const listRequest = fetchMock.mock.calls.find(([input]) => String(input).endsWith('/api/knowledge-bases'))
+        expect((listRequest?.[1]?.headers as Headers).get('Authorization')).toBe('Bearer mock-token')
     })
 
-    it('工作台基础导航切换静态页面并更新当前项', () => {
+    it('知识库为空时显示居中占位提示', async () => {
+        fetchMock.mockImplementation(async (input, init) => {
+            const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+            if (url.endsWith('/api/knowledge-bases') && (init?.method ?? 'GET') === 'GET') {
+                return jsonResponse({ data: [], success: true })
+            }
+            return jsonResponse({ error: 'Not Found', message: '接口不存在', statusCode: 404 }, 404)
+        })
         localStorage.setItem('token', 'mock-token')
         render(<App />)
 
-        fireEvent.click(screen.getByRole('link', { name: '文档管理' }))
+        expect(await screen.findByText('暂无知识库')).toBeInTheDocument()
+        expect(screen.getByText('创建一个知识库，开始管理你的内容。')).toBeInTheDocument()
+    })
 
-        expect(window.location.pathname).toBe('/documents')
-        expect(screen.getByRole('heading', { name: '文档管理' })).toBeInTheDocument()
-        expect(screen.getByRole('link', { name: 'student.csv' })).toBeInTheDocument()
+    it('从知识库进入带上下文的文档管理页面', async () => {
+        localStorage.setItem('token', 'mock-token')
+        render(<App />)
+
+        fireEvent.click(await screen.findByRole('link', { name: '文档管理' }))
+
+        expect(window.location.pathname).toBe('/knowledge-bases/1/documents')
+        expect(await screen.findByRole('heading', { name: '张三 · 文档管理' })).toBeInTheDocument()
+        expect(screen.getByText(/当前知识库：/)).toHaveTextContent('当前知识库：张三')
         expect(screen.getByRole('link', { name: '文档管理' })).toHaveAttribute('data-active', 'true')
         expect(screen.getByRole('link', { name: '知识库' })).toHaveAttribute('data-active', 'false')
     })
@@ -95,13 +157,13 @@ describe('App', () => {
         localStorage.setItem('token', 'mock-token')
         render(<App />)
 
-        expect(screen.queryByRole('link', { name: '文档管理' })).not.toBeInTheDocument()
+        expect(screen.queryByRole('link', { name: '切片管理' })).not.toBeInTheDocument()
         fireEvent.click(screen.getByRole('button', { name: '展开侧栏' }))
-        fireEvent.click(await screen.findByRole('link', { name: '文档管理' }))
+        fireEvent.click(await screen.findByRole('link', { name: '切片管理' }))
 
-        expect(window.location.pathname).toBe('/documents')
-        expect(screen.getByRole('heading', { name: '文档管理' })).toBeInTheDocument()
-        expect(screen.queryByRole('link', { name: '文档管理' })).not.toBeInTheDocument()
+        expect(window.location.pathname).toBe('/chunks')
+        expect(screen.getByRole('heading', { name: '切片管理' })).toBeInTheDocument()
+        expect(screen.queryByRole('link', { name: '切片管理' })).not.toBeInTheDocument()
     })
 
     it('退出登录清理 token 并保留当前工作台回跳地址', () => {
@@ -186,10 +248,11 @@ describe('App', () => {
         expect(new URLSearchParams(window.location.search).get('redirect')).toBe('/knowledge-bases')
     })
 
-    it('知识库页支持名称搜索和本地创建', () => {
+    it('知识库页通过真实接口完成创建、编辑和删除', async () => {
         localStorage.setItem('token', 'mock-token')
         render(<App />)
 
+        expect(await screen.findByText('学生成绩知识库')).toBeInTheDocument()
         const searchInput = screen.getByRole('searchbox', { name: '搜索知识库名称' })
         fireEvent.change(searchInput, { target: { value: '不存在' } })
         expect(screen.getByText('未找到知识库')).toBeInTheDocument()
@@ -202,14 +265,34 @@ describe('App', () => {
         fireEvent.change(within(dialog).getByLabelText('描述'), { target: { value: '课程静态资料' } })
         fireEvent.click(within(dialog).getByRole('button', { name: '创建' }))
 
-        expect(screen.getByText('课程资料')).toBeInTheDocument()
+        expect(await screen.findByText('课程资料')).toBeInTheDocument()
         expect(screen.getByText('共 2 个知识库')).toBeInTheDocument()
         expect(screen.getByText('知识库创建成功')).toBeInTheDocument()
+
+        fireEvent.click(screen.getByRole('button', { name: '编辑课程资料' }))
+        const editDialog = screen.getByRole('dialog')
+        const editNameInput = within(editDialog).getByLabelText('知识库名称')
+        fireEvent.change(editNameInput, { target: { value: '课程知识库' } })
+        fireEvent.click(within(editDialog).getByRole('button', { name: '保存' }))
+        expect(await screen.findByText('课程知识库')).toBeInTheDocument()
+        expect(screen.getByText('知识库已更新')).toBeInTheDocument()
+
+        fireEvent.click(screen.getByRole('button', { name: '删除课程知识库' }))
+        const deleteDialog = screen.getByRole('dialog')
+        fireEvent.click(within(deleteDialog).getByRole('button', { name: '确认删除' }))
+        await waitFor(() => expect(screen.queryByText('课程知识库')).not.toBeInTheDocument())
+        expect(screen.getByText('共 1 个知识库')).toBeInTheDocument()
+        expect(screen.getByText('知识库已删除')).toBeInTheDocument()
+
+        const createRequest = fetchMock.mock.calls.find(
+            ([input, init]) => String(input).endsWith('/api/knowledge-bases') && init?.method === 'POST'
+        )
+        expect(JSON.parse(String(createRequest?.[1]?.body))).toEqual({ name: '课程资料', description: '课程静态资料' })
     })
 
     it('文档页支持名称搜索、文件选择、切分策略和切片跳转', () => {
         localStorage.setItem('token', 'mock-token')
-        window.history.pushState({}, '', '/documents')
+        window.history.pushState({}, '', '/knowledge-bases/1/documents')
         render(<App />)
 
         const searchInput = screen.getByRole('searchbox', { name: '搜索文档名称' })
@@ -217,21 +300,6 @@ describe('App', () => {
         expect(screen.getByText('暂无匹配的文档')).toBeInTheDocument()
 
         fireEvent.change(searchInput, { target: { value: '' } })
-
-        const studentRow = screen.getByRole('row', { name: /student\.csv/ })
-        fireEvent.click(within(studentRow).getByRole('button', { name: '切分文档' }))
-        const splitDialog = screen.getByRole('dialog')
-        expect(screen.queryByRole('combobox', { name: '切分策略' })).not.toBeInTheDocument()
-        expect(screen.getByText('根据语义和段落结构自动识别内容边界，适合大多数混合格式文档。')).toBeInTheDocument()
-        expect(screen.getByText('按固定字符数或 Token 长度拆分，便于控制片段大小和召回范围。')).toBeInTheDocument()
-        expect(screen.getByText('按 PDF 或文档页码拆分，适合需要保留页面上下文的资料。')).toBeInTheDocument()
-        expect(screen.getByText('识别标题层级并按章节组织内容，适合规范的 Markdown 或技术文档。')).toBeInTheDocument()
-        const headingStrategy = within(splitDialog).getByRole('radio', { name: /标题切分/ })
-        fireEvent.click(headingStrategy)
-        expect(headingStrategy).toHaveAttribute('aria-checked', 'true')
-        fireEvent.click(within(splitDialog).getByRole('button', { name: '开始切分' }))
-        expect(screen.getByRole('row', { name: /student\.csv.*标题切分/ })).toBeInTheDocument()
-        expect(screen.getByText('文档切分完成')).toBeInTheDocument()
 
         const fileInput = screen.getByLabelText('选择上传文档')
         expect(fileInput).toHaveAttribute('accept', expect.stringContaining('.pdf'))
@@ -244,7 +312,22 @@ describe('App', () => {
         expect(screen.getByRole('link', { name: 'course.pdf' })).toBeInTheDocument()
         expect(screen.getByText('文档已添加')).toBeInTheDocument()
 
-        fireEvent.click(screen.getByRole('link', { name: 'student.csv' }))
+        const courseRow = screen.getByRole('row', { name: /course\.pdf/ })
+        fireEvent.click(within(courseRow).getByRole('button', { name: '切分文档' }))
+        const splitDialog = screen.getByRole('dialog')
+        expect(screen.queryByRole('combobox', { name: '切分策略' })).not.toBeInTheDocument()
+        expect(screen.getByText('根据语义和段落结构自动识别内容边界，适合大多数混合格式文档。')).toBeInTheDocument()
+        expect(screen.getByText('按固定字符数或 Token 长度拆分，便于控制片段大小和召回范围。')).toBeInTheDocument()
+        expect(screen.getByText('按 PDF 或文档页码拆分，适合需要保留页面上下文的资料。')).toBeInTheDocument()
+        expect(screen.getByText('识别标题层级并按章节组织内容，适合规范的 Markdown 或技术文档。')).toBeInTheDocument()
+        const headingStrategy = within(splitDialog).getByRole('radio', { name: /标题切分/ })
+        fireEvent.click(headingStrategy)
+        expect(headingStrategy).toHaveAttribute('aria-checked', 'true')
+        fireEvent.click(within(splitDialog).getByRole('button', { name: '开始切分' }))
+        expect(screen.getByRole('row', { name: /course\.pdf.*标题切分/ })).toBeInTheDocument()
+        expect(screen.getByText('文档切分完成')).toBeInTheDocument()
+
+        fireEvent.click(screen.getByRole('link', { name: 'course.pdf' }))
         expect(window.location.pathname).toBe('/chunks')
         expect(screen.getByRole('heading', { name: '切片管理' })).toBeInTheDocument()
     })

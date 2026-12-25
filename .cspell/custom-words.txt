@@ -17,6 +17,7 @@ prettier
 Rerank
 shadcn
 tailwindcss
+timestamptz
 tsconfig
 turbo
 vite

@@ -52,8 +52,12 @@ function createRouter() {
                     element: <KnowledgeBasesPage />,
                 },
                 {
-                    path: 'documents',
+                    path: 'knowledge-bases/:knowledgeBaseId/documents',
                     element: <DocumentsPage />,
+                },
+                {
+                    path: 'documents',
+                    element: <Navigate to="/knowledge-bases" replace />,
                 },
                 {
                     path: 'chunks',
