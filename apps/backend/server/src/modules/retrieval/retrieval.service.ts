@@ -7,7 +7,6 @@ import { In, Repository } from 'typeorm'
 import { ChunkEntity } from '../../entities/chunk.entity.js'
 import { KnowledgeBaseEntity } from '../../entities/knowledge-base.entity.js'
 import type { RetrievalSearchDto } from './dto/retrieval-search.dto.js'
-
 type RawRetrievalResult = {
     chunkId: number | string
     knowledgeBaseId: number | string
@@ -17,6 +16,11 @@ type RawRetrievalResult = {
     content: string
     score: number | string
     metadata: Record<string, unknown> | null
+}
+
+type RankedRetrievalResult = {
+    result: RetrievalResult
+    weightedScore: number
 }
 
 const clampScore = (score: number) => Math.min(1, Math.max(0, score))
@@ -96,10 +100,11 @@ export class RetrievalService {
 
         const weights = new Map(input.knowledgeBases.map(item => [item.knowledgeBaseId, item.weight]))
         const results = rows
-            .map(row => this.toRetrievalResult(row, weights.get(Number(row.knowledgeBaseId)) ?? 1))
-            .filter(result => result.score >= input.minScore)
-            .sort((left, right) => right.score - left.score)
+            .map(row => this.toRankedRetrievalResult(row, weights.get(Number(row.knowledgeBaseId)) ?? 1))
+            .filter(item => item.result.score >= input.minScore)
+            .sort((left, right) => right.weightedScore - left.weightedScore)
             .slice(0, input.topK)
+            .map(item => item.result)
 
         return {
             data: {
@@ -119,16 +124,20 @@ export class RetrievalService {
         }
     }
 
-    private toRetrievalResult(row: RawRetrievalResult, weight: number): RetrievalResult {
+    private toRankedRetrievalResult(row: RawRetrievalResult, weight: number): RankedRetrievalResult {
+        const score = clampScore(Number(row.score))
         return {
-            chunkId: Number(row.chunkId),
-            knowledgeBaseId: Number(row.knowledgeBaseId),
-            knowledgeBaseName: row.knowledgeBaseName,
-            documentId: Number(row.documentId),
-            sourceName: row.sourceName,
-            content: row.content,
-            score: Number(clampScore(Number(row.score) * weight).toFixed(6)),
-            metadata: row.metadata ?? {},
+            result: {
+                chunkId: Number(row.chunkId),
+                knowledgeBaseId: Number(row.knowledgeBaseId),
+                knowledgeBaseName: row.knowledgeBaseName,
+                documentId: Number(row.documentId),
+                sourceName: row.sourceName,
+                content: row.content,
+                score: Number(score.toFixed(6)),
+                metadata: row.metadata ?? {},
+            },
+            weightedScore: score * weight,
         }
     }
 }

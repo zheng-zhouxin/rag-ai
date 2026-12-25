@@ -56,7 +56,7 @@ export function RetrievalSettingsPanel({
             <CardContent className="grid gap-5 px-5">
                 <div className="grid gap-3">
                     <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_5rem] sm:items-center">
-                        <Label htmlFor="top-k">结果返回数量</Label>
+                        <Label htmlFor="top-k">最大召回数量</Label>
                         <Input
                             id="top-k"
                             className="w-full text-center"
@@ -68,7 +68,7 @@ export function RetrievalSettingsPanel({
                         />
                     </div>
                     <Slider
-                        aria-label="结果返回数量"
+                        aria-label="最大召回数量"
                         min={1}
                         max={50}
                         step={1}

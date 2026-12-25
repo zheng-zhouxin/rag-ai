@@ -14,7 +14,7 @@ import { ApiRequestError } from '../../services/api'
 import { listKnowledgeBases } from '../../services/knowledge-bases'
 import { searchKnowledgeBases } from '../../services/retrieval'
 
-const defaultQuery = '张三成绩是多少？'
+const sampleQuery = '张三成绩是多少？'
 const selectedKnowledgeBasesStorageKey = () => `zzx-rag-ai:retrieval:knowledge-bases:${getStoredUsername() || 'current-user'}`
 
 const getErrorMessage = (error: unknown) => (error instanceof ApiRequestError ? error.message : '请求失败，请稍后重试')
@@ -64,7 +64,7 @@ export function DebugPage() {
     const [selectedKnowledgeBases, setSelectedKnowledgeBases] = useState<SelectedKnowledgeBase[]>([])
     const [knowledgeBasesLoading, setKnowledgeBasesLoading] = useState(true)
     const [knowledgeBasesError, setKnowledgeBasesError] = useState('')
-    const [query, setQuery] = useState(defaultQuery)
+    const [query, setQuery] = useState('')
     const [topK, setTopK] = useState(10)
     const [minScore, setMinScore] = useState(0)
     const [rerank, setRerank] = useState(false)
@@ -171,7 +171,7 @@ export function DebugPage() {
                         defaultServiceName="知识检索服务"
                         defaultServiceDescription="提供多知识库检索能力"
                         endpoint="/api/retrieval/search"
-                        sampleQuery={defaultQuery}
+                        sampleQuery={sampleQuery}
                     />
                 </aside>
 
@@ -188,7 +188,7 @@ export function DebugPage() {
                     >
                         <div className="mx-auto grid w-full max-w-3xl gap-2">
                             <div className="flex justify-end">
-                                <Button type="button" variant="ghost" size="sm" onClick={() => setQuery(defaultQuery)}>
+                                <Button type="button" variant="ghost" size="sm" onClick={() => setQuery(sampleQuery)}>
                                     <History aria-hidden="true" />
                                     检索历史
                                 </Button>

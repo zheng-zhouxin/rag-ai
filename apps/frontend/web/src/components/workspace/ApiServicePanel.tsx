@@ -114,7 +114,7 @@ export function ApiServicePanel({
                             />
                         </div>
                         <div className="rounded-md border bg-muted/40 p-3 text-sm text-muted-foreground">
-                            创建后将生成 API Key，并沿用当前 topK、相似度及混排配置。
+                            创建后将生成 API Key，并沿用当前最大召回数量、相似度及混排配置。
                         </div>
                     </div>
                     <DialogFooter>

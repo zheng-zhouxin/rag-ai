@@ -82,6 +82,22 @@ describe('RetrievalService', () => {
         expect(response.data.params.knowledgeBases).toEqual(input.knowledgeBases)
     })
 
+    it('知识库权重只影响排序并保留原始余弦相似度', async () => {
+        const response = await service.search(
+            { id: 7, username: 'demo' },
+            {
+                ...input,
+                topK: 3,
+            }
+        )
+
+        expect(response.data.results.map(result => ({ chunkId: result.chunkId, score: result.score }))).toEqual([
+            { chunkId: 11, score: 0.8 },
+            { chunkId: 13, score: 0.7 },
+            { chunkId: 12, score: 0.9 },
+        ])
+    })
+
     it('所选知识库不属于当前用户时拒绝检索', async () => {
         findKnowledgeBases.mockResolvedValueOnce([{ id: 1 }])
 

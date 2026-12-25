@@ -25,7 +25,9 @@ export class EmbeddingEngine {
             const textIndexes = chunks.flatMap((chunk, index) => (chunk.image ? [] : [index]))
 
             if (textIndexes.length > 0) {
-                const textVectors = await this.getTextClient().embedDocuments(textIndexes.map(index => chunks[index]?.content ?? ''))
+                const textVectors = await Promise.all(
+                    textIndexes.map(index => this.getTextClient().embedQuery(chunks[index]?.content ?? ''))
+                )
                 if (textVectors.length !== textIndexes.length) {
                     throw new AiEngineError('文档向量化服务返回的结果数量不正确')
                 }

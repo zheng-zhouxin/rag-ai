@@ -593,13 +593,15 @@ describe('App', () => {
 
         expect(await screen.findByText('添加需要参与检索的知识库')).toBeInTheDocument()
         expect(screen.getByRole('button', { name: '检索' })).toBeDisabled()
+        const queryInput = screen.getByLabelText('检索内容')
+        expect(queryInput).toHaveValue('')
         fireEvent.click(screen.getByRole('button', { name: '添加' }))
         const knowledgeBaseDialog = screen.getByRole('dialog')
         fireEvent.click(within(knowledgeBaseDialog).getByRole('button', { name: /张三/ }))
         fireEvent.click(within(knowledgeBaseDialog).getByRole('button', { name: '添加所选知识库' }))
         expect(screen.getByText('权重 1.0')).toBeInTheDocument()
 
-        const topKInput = screen.getByLabelText('结果返回数量', { selector: 'input' })
+        const topKInput = screen.getByLabelText('最大召回数量', { selector: 'input' })
         fireEvent.change(topKInput, { target: { value: '3' } })
         expect(topKInput).toHaveValue(3)
 
@@ -610,6 +612,7 @@ describe('App', () => {
         expect(screen.getByRole('combobox', { name: '选择混排模型' })).toBeEnabled()
         expect(screen.getByText('豆包 Remark Rerank')).toBeInTheDocument()
 
+        fireEvent.change(queryInput, { target: { value: '张三 成绩是多少？' } })
         fireEvent.click(screen.getByRole('button', { name: '检索' }))
         expect(await screen.findByText(/学生姓名: 张三/)).toBeInTheDocument()
         expect(screen.getByText('相似度 0.99')).toBeInTheDocument()
@@ -656,6 +659,7 @@ describe('App', () => {
 
         expect(await screen.findByText('权重 1.0')).toBeInTheDocument()
         expect(screen.getByText('(1/15)')).toBeInTheDocument()
+        fireEvent.change(screen.getByLabelText('检索内容'), { target: { value: '张三 成绩是多少？' } })
         expect(screen.getByRole('button', { name: '检索' })).toBeEnabled()
     })
 

@@ -16,15 +16,26 @@ describe('EmbeddingEngine', () => {
     })
 
     it('使用 doubao-embedding-vision 配置向量化文本', async () => {
-        const embedDocuments = vi.spyOn(OpenAIEmbeddings.prototype, 'embedDocuments').mockResolvedValue([[0.1, 0.2]])
+        const embedQuery = vi
+            .spyOn(OpenAIEmbeddings.prototype, 'embedQuery')
+            .mockImplementation(async text => (text === 'first' ? [0.1, 0.2] : [0.3, 0.4]))
         const engine = new EmbeddingEngine({
             apiKey: 'test-key',
             baseUrl: 'https://ark.example.com/api/v3',
             model: 'doubao-embedding-vision',
         })
 
-        await expect(engine.embedChunks([{ content: 'text', metadata: {} }])).resolves.toEqual([[0.1, 0.2]])
-        expect(embedDocuments).toHaveBeenCalledWith(['text'])
+        await expect(
+            engine.embedChunks([
+                { content: 'first', metadata: {} },
+                { content: 'second', metadata: {} },
+            ])
+        ).resolves.toEqual([
+            [0.1, 0.2],
+            [0.3, 0.4],
+        ])
+        expect(embedQuery).toHaveBeenCalledWith('first')
+        expect(embedQuery).toHaveBeenCalledWith('second')
         const client = (engine as unknown as { textClient?: OpenAIEmbeddings }).textClient
         expect(client).toMatchObject({ model: 'doubao-embedding-vision' })
     })
