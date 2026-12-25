@@ -153,7 +153,11 @@ export function UploadDocumentPage() {
                             <h3 id="chunk-config-title" className="text-sm font-semibold">
                                 切分参数
                             </h3>
-                            <p className="text-xs text-muted-foreground">配置生成切片的长度和上下文重叠范围。</p>
+                            <p className="text-xs text-muted-foreground">
+                                {strategy === 'intelligent'
+                                    ? '优先保留文件结构，仅在单个结构单元超长时按以下参数继续切分。'
+                                    : '配置生成切片的长度和上下文重叠范围。'}
+                            </p>
                         </div>
                         <div className="grid gap-4 sm:grid-cols-2">
                             <div className="grid gap-2">

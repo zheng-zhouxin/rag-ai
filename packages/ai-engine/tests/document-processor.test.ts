@@ -3,10 +3,14 @@ import os from 'node:os'
 import path from 'node:path'
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import xlsx from 'xlsx'
 
 import { DocumentProcessor } from '../src/index.js'
 
+// cspell:ignore openxmlformats officedocument spreadsheetml
+
 const processor = new DocumentProcessor()
+const excelMimeType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 
 describe('DocumentProcessor', () => {
     let storageRoot: string
@@ -23,6 +27,12 @@ describe('DocumentProcessor', () => {
         const filePath = path.join(storageRoot, fileName)
         await writeFile(filePath, content)
         return filePath
+    }
+
+    const createWorkbook = async (fileName: string, rows: unknown[][]) => {
+        const workbook = xlsx.utils.book_new()
+        xlsx.utils.book_append_sheet(workbook, xlsx.utils.aoa_to_sheet(rows), '学生成绩')
+        return createFile(fileName, xlsx.write(workbook, { bookType: 'xlsx', type: 'buffer' }))
     }
 
     it('通过 LangChain 文本加载器按标题切分 Markdown', async () => {
@@ -62,7 +72,7 @@ describe('DocumentProcessor', () => {
         expect(chunks.map(chunk => chunk.metadata.pageNo)).toEqual([1, 2])
     })
 
-    it('通过 LangChain CSV 加载器读取每一行', async () => {
+    it('智能切分会通过 LangChain CSV 加载器按行保留表头', async () => {
         const filePath = await createFile('students.csv', 'name,score\n张三,100\ndemo,90')
         const chunks = await processor.createChunks(filePath, 'students.csv', 'text/csv', {
             strategy: 'intelligent',
@@ -71,7 +81,70 @@ describe('DocumentProcessor', () => {
         })
 
         expect(chunks).toHaveLength(2)
-        expect(chunks[0]).toMatchObject({ content: 'name: 张三\nscore: 100', metadata: { loader: 'csv' } })
+        expect(chunks[0]).toMatchObject({
+            content: 'name: 张三 | score: 100',
+            metadata: { loader: 'csv', rowNumber: 2, sourceName: 'students.csv', strategy: 'intelligent' },
+        })
+        expect(chunks[1]?.metadata.rowNumber).toBe(3)
+    })
+
+    it('智能切分会将 Excel 每个数据行生成独立切片', async () => {
+        const filePath = await createWorkbook('学生.xlsx', [[], ['姓名', '学号', '成绩'], ['张三', 1001, 98], ['李四', 1002, 95]])
+        const chunks = await processor.createChunks(filePath, '学生.xlsx', excelMimeType, {
+            strategy: 'intelligent',
+            chunkSize: 100,
+            chunkOverlap: 10,
+        })
+
+        expect(chunks).toHaveLength(2)
+        expect(chunks[0]).toMatchObject({
+            content: '姓名: 张三 | 学号: 1001 | 成绩: 98',
+            metadata: {
+                loader: 'excel',
+                rowNumber: 3,
+                sheetName: '学生成绩',
+                sourceName: '学生.xlsx',
+                strategy: 'intelligent',
+            },
+        })
+        expect(chunks[1]?.metadata.rowNumber).toBe(4)
+    })
+
+    it('智能切分仅在 Excel 单行超长时进行行内切分', async () => {
+        const filePath = await createWorkbook('descriptions.xlsx', [
+            ['name', 'description'],
+            ['long', 'A'.repeat(90)],
+            ['short', '简短内容'],
+        ])
+        const chunks = await processor.createChunks(filePath, 'descriptions.xlsx', excelMimeType, {
+            strategy: 'intelligent',
+            chunkSize: 40,
+            chunkOverlap: 5,
+        })
+
+        const longRowChunks = chunks.filter(chunk => chunk.metadata.rowNumber === 2)
+        const shortRowChunks = chunks.filter(chunk => chunk.metadata.rowNumber === 3)
+        expect(longRowChunks.length).toBeGreaterThan(1)
+        expect(longRowChunks.every(chunk => chunk.content.length <= 40)).toBe(true)
+        expect(shortRowChunks).toHaveLength(1)
+        expect(shortRowChunks[0]?.content).toBe('name: short | description: 简短内容')
+    })
+
+    it('长度切分不会套用 Excel 按行的智能规则', async () => {
+        const filePath = await createWorkbook('fixed-length.xlsx', [
+            ['name', 'score'],
+            ['张三', 100],
+            ['demo', 90],
+        ])
+        const chunks = await processor.createChunks(filePath, 'fixed-length.xlsx', excelMimeType, {
+            strategy: 'length',
+            chunkSize: 100,
+            chunkOverlap: 0,
+        })
+
+        expect(chunks).toHaveLength(1)
+        expect(chunks[0]?.metadata).toMatchObject({ loader: 'excel', strategy: 'length' })
+        expect(chunks[0]?.metadata).not.toHaveProperty('rowNumber')
     })
 
     it('图片文档保留原始二进制供后续多模态嵌入', async () => {
