@@ -109,6 +109,13 @@ describe('App', () => {
         expect(await screen.findByText('学生成绩知识库')).toBeInTheDocument()
         expect(screen.getByText('共 1 个知识库')).toBeInTheDocument()
         expect(screen.getByRole('link', { name: '知识库' })).toHaveAttribute('data-active', 'true')
+        const workspaceNavigation = screen.getByText('工作台').parentElement
+        expect(workspaceNavigation).not.toBeNull()
+        expect(within(workspaceNavigation!).queryByRole('link', { name: '文档管理' })).not.toBeInTheDocument()
+        expect(within(workspaceNavigation!).queryByRole('link', { name: '切片管理' })).not.toBeInTheDocument()
+        expect(screen.queryByRole('link', { name: '文档管理' })).not.toBeInTheDocument()
+        expect(screen.queryByRole('link', { name: '切片管理' })).not.toBeInTheDocument()
+        expect(screen.getByRole('link', { name: '管理张三' })).toHaveAttribute('href', '/knowledge-bases/1')
         const listRequest = fetchMock.mock.calls.find(([input]) => String(input).endsWith('/api/knowledge-bases'))
         expect((listRequest?.[1]?.headers as Headers).get('Authorization')).toBe('Bearer mock-token')
     })
@@ -132,13 +139,26 @@ describe('App', () => {
         localStorage.setItem('token', 'mock-token')
         render(<App />)
 
-        fireEvent.click(await screen.findByRole('link', { name: '文档管理' }))
+        fireEvent.click(await screen.findByRole('link', { name: '管理张三' }))
 
+        const breadcrumb = await screen.findByRole('navigation', { name: 'breadcrumb' })
+        await screen.findByRole('tablist', { name: '知识库内容' })
         expect(window.location.pathname).toBe('/knowledge-bases/1/documents')
-        expect(await screen.findByRole('heading', { name: '张三 · 文档管理' })).toBeInTheDocument()
-        expect(screen.getByText(/当前知识库：/)).toHaveTextContent('当前知识库：张三')
-        expect(screen.getByRole('link', { name: '文档管理' })).toHaveAttribute('data-active', 'true')
-        expect(screen.getByRole('link', { name: '知识库' })).toHaveAttribute('data-active', 'false')
+        expect(within(breadcrumb).getByRole('link', { name: '知识库' })).toHaveAttribute('href', '/knowledge-bases')
+        expect(within(breadcrumb).getByRole('link', { name: '张三' })).toHaveAttribute('aria-current', 'page')
+
+        const tabs = screen.getByRole('tablist', { name: '知识库内容' })
+        const documentsTab = within(tabs).getByRole('tab', { name: '文档管理' })
+        const chunksTab = within(tabs).getByRole('tab', { name: '切片管理' })
+        expect(documentsTab).toHaveAttribute('aria-selected', 'true')
+        expect(chunksTab).toHaveAttribute('aria-selected', 'false')
+
+        fireEvent.mouseDown(chunksTab, { button: 0 })
+        await waitFor(() => expect(window.location.pathname).toBe('/knowledge-bases/1/chunks'))
+        await waitFor(() => expect(chunksTab).toHaveAttribute('aria-selected', 'true'))
+
+        fireEvent.click(within(breadcrumb).getByRole('link', { name: '知识库' }))
+        expect(window.location.pathname).toBe('/knowledge-bases')
     })
 
     it('桌面端侧栏支持触发器和快捷键开合', () => {
@@ -157,19 +177,22 @@ describe('App', () => {
         localStorage.setItem('token', 'mock-token')
         render(<App />)
 
-        expect(screen.queryByRole('link', { name: '切片管理' })).not.toBeInTheDocument()
         fireEvent.click(screen.getByRole('button', { name: '展开侧栏' }))
-        fireEvent.click(await screen.findByRole('link', { name: '切片管理' }))
+        const workspaceNavigation = (await screen.findByText('工作台')).parentElement
+        expect(workspaceNavigation).not.toBeNull()
+        expect(within(workspaceNavigation!).queryByRole('link', { name: '文档管理' })).not.toBeInTheDocument()
+        expect(within(workspaceNavigation!).queryByRole('link', { name: '切片管理' })).not.toBeInTheDocument()
+        fireEvent.click(within(workspaceNavigation!).getByRole('link', { name: '检索调试' }))
 
-        expect(window.location.pathname).toBe('/chunks')
-        expect(screen.getByRole('heading', { name: '切片管理' })).toBeInTheDocument()
+        expect(window.location.pathname).toBe('/debug')
+        expect(screen.getByRole('heading', { name: '检索调试' })).toBeInTheDocument()
         expect(screen.queryByRole('link', { name: '切片管理' })).not.toBeInTheDocument()
     })
 
     it('退出登录清理 token 并保留当前工作台回跳地址', () => {
         localStorage.setItem('token', 'mock-token')
         localStorage.setItem('username', 'demo-user')
-        window.history.pushState({}, '', '/chunks')
+        window.history.pushState({}, '', '/knowledge-bases/1/documents')
         render(<App />)
 
         fireEvent.click(screen.getByRole('button', { name: '退出登录' }))
@@ -179,7 +202,7 @@ describe('App', () => {
         const logoutRequest = fetchMock.mock.calls.find(([input]) => String(input).endsWith('/api/auth/logout'))
         expect((logoutRequest?.[1]?.headers as Headers).get('Authorization')).toBe('Bearer mock-token')
         expect(window.location.pathname).toBe('/account/login')
-        expect(new URLSearchParams(window.location.search).get('redirect')).toBe('/chunks')
+        expect(new URLSearchParams(window.location.search).get('redirect')).toBe('/knowledge-bases/1/documents')
     })
 
     it('登录页保持 Docs 的同页登录注册切换', () => {
@@ -290,16 +313,30 @@ describe('App', () => {
         expect(JSON.parse(String(createRequest?.[1]?.body))).toEqual({ name: '课程资料', description: '课程静态资料' })
     })
 
-    it('文档页支持名称搜索、文件选择、切分策略和切片跳转', () => {
+    it('文档页通过上传子路由完成文件选择、切分配置和切片跳转', async () => {
         localStorage.setItem('token', 'mock-token')
         window.history.pushState({}, '', '/knowledge-bases/1/documents')
         render(<App />)
 
-        const searchInput = screen.getByRole('searchbox', { name: '搜索文档名称' })
+        const searchInput = await screen.findByRole('searchbox', { name: '搜索文档名称' })
         fireEvent.change(searchInput, { target: { value: 'missing' } })
         expect(screen.getByText('暂无匹配的文档')).toBeInTheDocument()
 
         fireEvent.change(searchInput, { target: { value: '' } })
+
+        const uploadDocumentLink = screen.getByRole('link', { name: '上传文档' })
+        expect(uploadDocumentLink).toHaveClass('text-primary-foreground')
+        fireEvent.click(uploadDocumentLink)
+        expect(window.location.pathname).toBe('/knowledge-bases/1/documents/upload')
+        const uploadBreadcrumb = await screen.findByRole('navigation', { name: 'breadcrumb' })
+        expect(within(uploadBreadcrumb).getByRole('link', { name: '知识库详情' })).toHaveAttribute('href', '/knowledge-bases/1/documents')
+        expect(within(uploadBreadcrumb).getByRole('link', { name: '导入数据' })).toHaveAttribute('aria-current', 'page')
+        expect(screen.queryByRole('tablist', { name: '知识库内容' })).not.toBeInTheDocument()
+        expect(screen.queryByRole('heading', { name: '上传文档' })).not.toBeInTheDocument()
+        expect(screen.queryByText('添加到 张三')).not.toBeInTheDocument()
+        expect(screen.queryByRole('link', { name: '返回文档管理' })).not.toBeInTheDocument()
+        expect(screen.getByRole('group', { name: '导入操作' })).toHaveClass('shrink-0')
+        expect(screen.getByRole('button', { name: '完成' })).toBeDisabled()
 
         const fileInput = screen.getByLabelText('选择上传文档')
         expect(fileInput).toHaveAttribute('accept', expect.stringContaining('.pdf'))
@@ -309,44 +346,38 @@ describe('App', () => {
         fireEvent.change(fileInput, {
             target: { files: [new File(['course'], 'course.pdf', { type: 'application/pdf' })] },
         })
-        expect(screen.getByRole('link', { name: 'course.pdf' })).toBeInTheDocument()
-        expect(screen.getByText('文档已添加')).toBeInTheDocument()
 
-        const courseRow = screen.getByRole('row', { name: /course\.pdf/ })
-        fireEvent.click(within(courseRow).getByRole('button', { name: '切分文档' }))
-        const splitDialog = screen.getByRole('dialog')
-        expect(screen.queryByRole('combobox', { name: '切分策略' })).not.toBeInTheDocument()
-        expect(screen.getByText('根据语义和段落结构自动识别内容边界，适合大多数混合格式文档。')).toBeInTheDocument()
-        expect(screen.getByText('按固定字符数或 Token 长度拆分，便于控制片段大小和召回范围。')).toBeInTheDocument()
-        expect(screen.getByText('按 PDF 或文档页码拆分，适合需要保留页面上下文的资料。')).toBeInTheDocument()
-        expect(screen.getByText('识别标题层级并按章节组织内容，适合规范的 Markdown 或技术文档。')).toBeInTheDocument()
-        const headingStrategy = within(splitDialog).getByRole('radio', { name: /标题切分/ })
-        fireEvent.click(headingStrategy)
-        expect(headingStrategy).toHaveAttribute('aria-checked', 'true')
-        fireEvent.click(within(splitDialog).getByRole('button', { name: '开始切分' }))
-        expect(screen.getByRole('row', { name: /course\.pdf.*标题切分/ })).toBeInTheDocument()
-        expect(screen.getByText('文档切分完成')).toBeInTheDocument()
+        expect(screen.getByText('course.pdf')).toBeInTheDocument()
+        const lengthStrategy = screen.getByRole('radio', { name: /长度切分/ })
+        fireEvent.click(lengthStrategy)
+        expect(lengthStrategy).toHaveAttribute('aria-checked', 'true')
+        fireEvent.change(screen.getByLabelText('切片长度'), { target: { value: '800' } })
+        fireEvent.change(screen.getByLabelText('重叠长度'), { target: { value: '80' } })
+        fireEvent.click(screen.getByRole('button', { name: '完成' }))
+
+        expect(await screen.findByRole('searchbox', { name: '搜索文档名称' })).toBeInTheDocument()
+        expect(window.location.pathname).toBe('/knowledge-bases/1/documents')
+        expect(screen.getByRole('link', { name: 'course.pdf' })).toBeInTheDocument()
+        expect(screen.getByText('文档上传完成')).toBeInTheDocument()
+        expect(screen.getByRole('row', { name: /course\.pdf.*长度切分/ })).toBeInTheDocument()
+        expect(screen.queryByRole('button', { name: '切分文档' })).not.toBeInTheDocument()
 
         fireEvent.click(screen.getByRole('link', { name: 'course.pdf' }))
-        expect(window.location.pathname).toBe('/chunks')
-        expect(screen.getByRole('heading', { name: '切片管理' })).toBeInTheDocument()
+        expect(window.location.pathname).toBe('/knowledge-bases/1/chunks')
+        const tabs = await screen.findByRole('tablist', { name: '知识库内容' })
+        expect(within(tabs).getByRole('tab', { name: '切片管理' })).toHaveAttribute('aria-selected', 'true')
     })
 
-    it('切片页支持搜索、视图切换和本地新增', () => {
+    it('切片页支持搜索、视图切换和本地新增', async () => {
         localStorage.setItem('token', 'mock-token')
-        window.history.pushState({}, '', '/chunks')
+        window.history.pushState({}, '', '/knowledge-bases/1/chunks')
         render(<App />)
 
-        const searchInput = screen.getByRole('textbox', { name: '搜索切片 ID' })
-        fireEvent.change(searchInput, { target: { value: 'doc-1-1' } })
-        expect(screen.getByText(/学生姓名: alice/)).toBeInTheDocument()
-        expect(screen.queryByText(/学生姓名: 张三/)).not.toBeInTheDocument()
-
-        expect(screen.queryByRole('combobox', { name: '切片策略' })).not.toBeInTheDocument()
+        const searchInput = await screen.findByRole('textbox', { name: '搜索切片 ID' })
+        fireEvent.change(searchInput, { target: { value: '不存在' } })
+        expect(screen.getByText('未找到匹配的切片')).toBeInTheDocument()
 
         fireEvent.change(searchInput, { target: { value: '' } })
-        fireEvent.click(screen.getByLabelText('表格视图'))
-        expect(screen.getByRole('columnheader', { name: '字符数' })).toBeInTheDocument()
 
         fireEvent.click(screen.getByRole('button', { name: '新增切片' }))
         const dialog = screen.getByRole('dialog')
@@ -357,6 +388,9 @@ describe('App', () => {
         fireEvent.click(within(dialog).getByRole('button', { name: '保存' }))
         expect(screen.getByText('课程名称: RAG 实战')).toBeInTheDocument()
         expect(screen.getByText('切片新增成功')).toBeInTheDocument()
+
+        fireEvent.click(screen.getByLabelText('表格视图'))
+        expect(screen.getByRole('columnheader', { name: '字符数' })).toBeInTheDocument()
     })
 
     it('检索调试页支持参数调整并展示静态结果', () => {

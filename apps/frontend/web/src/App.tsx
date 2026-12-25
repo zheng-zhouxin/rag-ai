@@ -3,12 +3,14 @@ import { useEffect, useMemo, useState } from 'react'
 import { createBrowserRouter, Navigate, RouterProvider } from 'react-router-dom'
 
 import { Toaster } from './components/ui/toaster'
+import { KnowledgeBaseLayout } from './layouts/KnowledgeBaseLayout'
 import { WorkspaceLayout } from './layouts/WorkspaceLayout'
 import { AUTH_SESSION_CHANGED_EVENT, getAuthToken } from './lib/auth-session'
 import { AuthPage } from './pages/auth/AuthPage'
 import { ChunksPage } from './pages/chunks/ChunksPage'
 import { DebugPage } from './pages/debug/DebugPage'
 import { DocumentsPage } from './pages/documents/DocumentsPage'
+import { UploadDocumentPage } from './pages/documents/UploadDocumentPage'
 import { KnowledgeBasesPage } from './pages/knowledge/KnowledgeBasesPage'
 import { KnowledgeQaPage } from './pages/qa/KnowledgeQaPage'
 
@@ -52,8 +54,26 @@ function createRouter() {
                     element: <KnowledgeBasesPage />,
                 },
                 {
-                    path: 'knowledge-bases/:knowledgeBaseId/documents',
-                    element: <DocumentsPage />,
+                    path: 'knowledge-bases/:knowledgeBaseId',
+                    element: <KnowledgeBaseLayout />,
+                    children: [
+                        {
+                            index: true,
+                            element: <Navigate to="documents" replace />,
+                        },
+                        {
+                            path: 'documents',
+                            element: <DocumentsPage />,
+                        },
+                        {
+                            path: 'documents/upload',
+                            element: <UploadDocumentPage />,
+                        },
+                        {
+                            path: 'chunks',
+                            element: <ChunksPage />,
+                        },
+                    ],
                 },
                 {
                     path: 'documents',
@@ -61,7 +81,7 @@ function createRouter() {
                 },
                 {
                     path: 'chunks',
-                    element: <ChunksPage />,
+                    element: <Navigate to="/knowledge-bases" replace />,
                 },
                 {
                     path: 'debug',

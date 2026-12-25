@@ -1,16 +1,14 @@
 import type { KnowledgeBase } from '@zzx-rag-ai/contracts'
-import { Database, FileText, FolderOpen, Layers3, LoaderCircle, Pencil, Plus, RefreshCw, Search, Trash2 } from 'lucide-react'
+import { Database, FileText, Layers3, LoaderCircle, Pencil, Plus, RefreshCw, Search, Trash2 } from 'lucide-react'
 import type { FormEvent } from 'react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 
 import {
-    Badge,
     Button,
     Card,
     CardContent,
     CardDescription,
-    CardFooter,
     CardHeader,
     CardTitle,
     Dialog,
@@ -269,20 +267,21 @@ export function KnowledgeBasesPage() {
                     <TooltipProvider>
                         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                             {filteredKnowledgeBases.map(item => (
-                                <Card key={item.id} className="h-full transition-colors hover:bg-muted/40">
+                                <Card key={item.id} className="relative h-full cursor-pointer transition-colors hover:bg-muted/40">
+                                    <Link
+                                        to={`/knowledge-bases/${item.id}`}
+                                        aria-label={`管理${item.name}`}
+                                        className="absolute inset-0 z-10 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                                    />
                                     <CardHeader>
                                         <div className="flex items-start justify-between gap-4">
                                             <div className="min-w-0">
-                                                <CardTitle className="truncate text-base">
-                                                    <Link className="hover:underline" to={`/knowledge-bases/${item.id}/documents`}>
-                                                        {item.name}
-                                                    </Link>
-                                                </CardTitle>
+                                                <CardTitle className="truncate text-base">{item.name}</CardTitle>
                                                 <CardDescription className="mt-2 line-clamp-2 min-h-10">
                                                     {item.description || '暂无描述'}
                                                 </CardDescription>
                                             </div>
-                                            <div className="flex shrink-0 items-center gap-1">
+                                            <div className="relative z-20 flex shrink-0 items-center gap-1">
                                                 <Tooltip>
                                                     <TooltipTrigger asChild>
                                                         <Button
@@ -327,15 +326,6 @@ export function KnowledgeBasesPage() {
                                         </div>
                                         <p className="text-xs text-muted-foreground">更新于 {formatUpdatedDate(item.updatedAt)}</p>
                                     </CardContent>
-                                    <CardFooter className="justify-between gap-3 border-t pt-4">
-                                        <Button variant="outline" size="sm" asChild>
-                                            <Link to={`/knowledge-bases/${item.id}/documents`}>
-                                                <FolderOpen aria-hidden="true" />
-                                                文档管理
-                                            </Link>
-                                        </Button>
-                                        <Badge variant="secondary">免费版</Badge>
-                                    </CardFooter>
                                 </Card>
                             ))}
                         </div>

@@ -1,0 +1,198 @@
+import { FileText, Upload, X } from 'lucide-react'
+import type { ChangeEvent } from 'react'
+import { useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+
+import { Button, Input, Label } from '../../components/ui'
+import { useToast } from '../../hooks/use-toast'
+import { useKnowledgeBaseContext } from '../../layouts/knowledge-base-context'
+import { ChunkStrategySelector } from './ChunkStrategySelector'
+import { acceptedDocumentTypes, type ChunkStrategy, formatLocalDateTime, supportedDocumentExtensions } from './document-model'
+
+export function UploadDocumentPage() {
+    const { knowledgeBase, documents, addDocument } = useKnowledgeBaseContext()
+    const navigate = useNavigate()
+    const { toast } = useToast()
+    const [file, setFile] = useState<File | null>(null)
+    const [strategy, setStrategy] = useState<ChunkStrategy>('intelligent')
+    const [chunkSize, setChunkSize] = useState('1000')
+    const [chunkOverlap, setChunkOverlap] = useState('100')
+    const [fileError, setFileError] = useState('')
+    const [configError, setConfigError] = useState('')
+    const documentsPath = `/knowledge-bases/${knowledgeBase.id}/documents`
+
+    const handleFileChange = (event: ChangeEvent<HTMLInputElement>) => {
+        const selectedFile = event.target.files?.[0]
+
+        if (!selectedFile) {
+            return
+        }
+
+        const extension = selectedFile.name.split('.').pop()?.toLocaleLowerCase() ?? ''
+        if (!supportedDocumentExtensions.includes(extension)) {
+            setFile(null)
+            setFileError('请选择 PDF、图片、Excel、Word 或 Markdown 文件')
+            event.target.value = ''
+            return
+        }
+
+        setFile(selectedFile)
+        setFileError('')
+        event.target.value = ''
+    }
+
+    const handleComplete = () => {
+        if (!file) {
+            setFileError('请先选择需要上传的文档')
+            return
+        }
+
+        const normalizedChunkSize = Number(chunkSize)
+        const normalizedChunkOverlap = Number(chunkOverlap)
+        if (
+            !Number.isInteger(normalizedChunkSize) ||
+            normalizedChunkSize < 100 ||
+            normalizedChunkSize > 4000 ||
+            !Number.isInteger(normalizedChunkOverlap) ||
+            normalizedChunkOverlap < 0 ||
+            normalizedChunkOverlap >= normalizedChunkSize
+        ) {
+            setConfigError('切片长度需为 100-4000，重叠长度需小于切片长度')
+            return
+        }
+
+        addDocument({
+            id: `doc-${knowledgeBase.id}-${documents.length + 1}`,
+            name: file.name,
+            status: 'completed',
+            strategy,
+            chunkCount: 2,
+            importType: '本地上传',
+            updatedAt: formatLocalDateTime(new Date()),
+        })
+        toast({ variant: 'success', title: '文档上传完成', description: `${file.name} 已完成切分并加入文档列表。` })
+        void navigate(documentsPath)
+    }
+
+    return (
+        <div className="flex h-full min-h-0 flex-col">
+            <div className="min-h-0 flex-1 overflow-y-auto">
+                <div className="grid gap-8 pb-8">
+                    <section className="grid gap-4" aria-labelledby="upload-file-title">
+                        <div className="grid gap-1">
+                            <h3 id="upload-file-title" className="text-sm font-semibold">
+                                选择文档
+                            </h3>
+                            <p className="text-xs text-muted-foreground">PDF、图片、Excel、Word、Markdown</p>
+                        </div>
+
+                        {file ? (
+                            <div className="flex min-h-20 items-center justify-between gap-4 rounded-lg border px-4 py-3">
+                                <div className="flex min-w-0 items-center gap-3">
+                                    <div className="grid size-9 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground">
+                                        <FileText className="size-4" aria-hidden="true" />
+                                    </div>
+                                    <div className="min-w-0">
+                                        <p className="truncate text-sm font-medium">{file.name}</p>
+                                        <p className="text-xs text-muted-foreground">{Math.max(1, Math.ceil(file.size / 1024))} KB</p>
+                                    </div>
+                                </div>
+                                <Button type="button" variant="ghost" size="icon" aria-label="移除文档" onClick={() => setFile(null)}>
+                                    <X aria-hidden="true" />
+                                </Button>
+                            </div>
+                        ) : (
+                            <div className="grid min-h-36 place-items-center rounded-lg border border-dashed p-6 text-center">
+                                <div className="grid justify-items-center gap-3">
+                                    <Upload className="size-6 text-muted-foreground" aria-hidden="true" />
+                                    <Button asChild type="button" variant="outline">
+                                        <label htmlFor="upload-document-file">选择文件</label>
+                                    </Button>
+                                    <input
+                                        id="upload-document-file"
+                                        className="hidden"
+                                        type="file"
+                                        accept={acceptedDocumentTypes}
+                                        aria-label="选择上传文档"
+                                        onChange={handleFileChange}
+                                    />
+                                </div>
+                            </div>
+                        )}
+                        {fileError && (
+                            <p role="alert" className="text-sm text-destructive">
+                                {fileError}
+                            </p>
+                        )}
+                    </section>
+
+                    <section className="grid gap-4" aria-labelledby="chunk-strategy-title">
+                        <div className="grid gap-1">
+                            <h3 id="chunk-strategy-title" className="text-sm font-semibold">
+                                选择切分方式
+                            </h3>
+                            <p className="text-xs text-muted-foreground">选择一种适合当前文档结构的处理方式。</p>
+                        </div>
+                        <ChunkStrategySelector value={strategy} onValueChange={setStrategy} />
+                    </section>
+
+                    <section className="grid gap-4" aria-labelledby="chunk-config-title">
+                        <div className="grid gap-1">
+                            <h3 id="chunk-config-title" className="text-sm font-semibold">
+                                切分参数
+                            </h3>
+                            <p className="text-xs text-muted-foreground">配置生成切片的长度和上下文重叠范围。</p>
+                        </div>
+                        <div className="grid gap-4 sm:grid-cols-2">
+                            <div className="grid gap-2">
+                                <Label htmlFor="chunk-size">切片长度</Label>
+                                <Input
+                                    id="chunk-size"
+                                    type="number"
+                                    min={100}
+                                    max={4000}
+                                    value={chunkSize}
+                                    onChange={event => {
+                                        setChunkSize(event.target.value)
+                                        setConfigError('')
+                                    }}
+                                />
+                            </div>
+                            <div className="grid gap-2">
+                                <Label htmlFor="chunk-overlap">重叠长度</Label>
+                                <Input
+                                    id="chunk-overlap"
+                                    type="number"
+                                    min={0}
+                                    value={chunkOverlap}
+                                    onChange={event => {
+                                        setChunkOverlap(event.target.value)
+                                        setConfigError('')
+                                    }}
+                                />
+                            </div>
+                        </div>
+                        {configError && (
+                            <p role="alert" className="text-sm text-destructive">
+                                {configError}
+                            </p>
+                        )}
+                    </section>
+                </div>
+            </div>
+
+            <div
+                role="group"
+                aria-label="导入操作"
+                className="-mx-4 flex shrink-0 justify-end gap-3 border-t bg-background px-4 py-4 sm:-mx-6 sm:px-6"
+            >
+                <Button variant="outline" asChild>
+                    <Link to={documentsPath}>取消</Link>
+                </Button>
+                <Button type="button" disabled={!file} onClick={handleComplete}>
+                    完成
+                </Button>
+            </div>
+        </div>
+    )
+}

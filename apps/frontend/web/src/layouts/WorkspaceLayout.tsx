@@ -1,5 +1,5 @@
-import { Database, FileText, Layers3, LogOut, MessageCircleQuestion, SearchCode } from 'lucide-react'
-import { matchPath, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { Database, LogOut, MessageCircleQuestion, SearchCode } from 'lucide-react'
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 
 import {
     Avatar,
@@ -29,24 +29,12 @@ function WorkspaceSidebar() {
     const { toast } = useToast()
     const { isMobile, setOpenMobile } = useSidebar()
     const username = getStoredUsername()?.trim() || '用户'
-
-    const documentRouteMatch = matchPath('/knowledge-bases/:knowledgeBaseId/documents', location.pathname)
-    const knowledgeBaseId = documentRouteMatch?.params.knowledgeBaseId
     const navigationItems = [
         { label: '知识库', to: '/knowledge-bases', icon: Database },
-        ...(knowledgeBaseId
-            ? [
-                  {
-                      label: '文档管理',
-                      to: `/knowledge-bases/${knowledgeBaseId}/documents`,
-                      icon: FileText,
-                  },
-              ]
-            : []),
-        { label: '切片管理', to: '/chunks', icon: Layers3 },
         { label: '检索调试', to: '/debug', icon: SearchCode },
         { label: '知识问答', to: '/qa', icon: MessageCircleQuestion },
     ]
+
     const closeMobileSidebar = () => {
         if (isMobile) {
             setOpenMobile(false)
@@ -83,7 +71,9 @@ function WorkspaceSidebar() {
                     <SidebarGroupLabel>工作台</SidebarGroupLabel>
                     <SidebarMenu>
                         {navigationItems.map(item => {
-                            const isActive = location.pathname === item.to
+                            const isActive =
+                                location.pathname === item.to ||
+                                (item.to === '/knowledge-bases' && location.pathname.startsWith('/knowledge-bases/'))
                             const Icon = item.icon
 
                             return (
@@ -110,7 +100,6 @@ function WorkspaceSidebar() {
                             </Avatar>
                             <div className="min-w-0 leading-tight">
                                 <p className="truncate text-sm font-medium">{username}</p>
-                                <p className="truncate text-xs text-muted-foreground">XXX公司</p>
                             </div>
                         </div>
                     </SidebarMenuItem>
@@ -131,7 +120,7 @@ export function WorkspaceLayout() {
     return (
         <SidebarProvider>
             <WorkspaceSidebar />
-            <SidebarInset>
+            <SidebarInset className="h-svh">
                 <Outlet />
             </SidebarInset>
         </SidebarProvider>
