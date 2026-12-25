@@ -3,6 +3,7 @@ commitlint
 cspell
 dependencygraph
 dotenv
+doubao
 esbuild
 eslint
 husky
@@ -10,6 +11,7 @@ nestjs
 pnpm
 postgresql
 prettier
+Rerank
 shadcn
 tailwindcss
 tsconfig

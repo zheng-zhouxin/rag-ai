@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it } from 'vitest'
 
 import { App } from '../src/App'
@@ -19,18 +19,19 @@ describe('App', () => {
         expect(screen.getByRole('button', { name: '登录' })).toBeInTheDocument()
     })
 
-    it('登录后打开 Docs 风格工作台与知识库空态', () => {
+    it('登录后打开 Docs 风格工作台与知识库静态页', () => {
         localStorage.setItem('token', 'mock-token')
         render(<App />)
 
         expect(window.location.pathname).toBe('/knowledge-bases')
         expect(screen.getByRole('link', { name: '知识库首页' })).toBeInTheDocument()
         expect(screen.getByRole('heading', { name: '知识库' })).toBeInTheDocument()
-        expect(screen.getByText('暂无知识库')).toBeInTheDocument()
+        expect(screen.getByText('学生成绩知识库')).toBeInTheDocument()
+        expect(screen.getByText('共 1 个知识库')).toBeInTheDocument()
         expect(screen.getByRole('link', { name: '知识库' })).toHaveAttribute('data-active', 'true')
     })
 
-    it('工作台基础导航切换通用空态并更新当前项', () => {
+    it('工作台基础导航切换静态页面并更新当前项', () => {
         localStorage.setItem('token', 'mock-token')
         render(<App />)
 
@@ -38,7 +39,7 @@ describe('App', () => {
 
         expect(window.location.pathname).toBe('/documents')
         expect(screen.getByRole('heading', { name: '文档管理' })).toBeInTheDocument()
-        expect(screen.getByText('暂无文档')).toBeInTheDocument()
+        expect(screen.getByRole('link', { name: 'student.csv' })).toBeInTheDocument()
         expect(screen.getByRole('link', { name: '文档管理' })).toHaveAttribute('data-active', 'true')
         expect(screen.getByRole('link', { name: '知识库' })).toHaveAttribute('data-active', 'false')
     })
@@ -115,10 +116,162 @@ describe('App', () => {
         fireEvent.change(screen.getByLabelText('密码'), { target: { value: 'demo-password' } })
         fireEvent.click(screen.getByRole('button', { name: '登录' }))
 
-        expect(await screen.findByText('暂无知识库')).toBeInTheDocument()
+        expect(await screen.findByText('学生成绩知识库')).toBeInTheDocument()
         expect(screen.getByText('demo-user')).toBeInTheDocument()
         expect(window.location.pathname).toBe('/knowledge-bases')
         expect(localStorage.getItem('token')).toBe('mock-token')
         expect(localStorage.getItem('username')).toBe('demo-user')
+    })
+
+    it('知识库页支持名称搜索和本地创建', () => {
+        localStorage.setItem('token', 'mock-token')
+        render(<App />)
+
+        const searchInput = screen.getByRole('searchbox', { name: '搜索知识库名称' })
+        fireEvent.change(searchInput, { target: { value: '不存在' } })
+        expect(screen.getByText('未找到知识库')).toBeInTheDocument()
+
+        fireEvent.change(searchInput, { target: { value: '' } })
+        fireEvent.click(screen.getByRole('button', { name: '创建知识库' }))
+
+        const dialog = screen.getByRole('dialog')
+        fireEvent.change(within(dialog).getByLabelText('知识库名称'), { target: { value: '课程资料' } })
+        fireEvent.change(within(dialog).getByLabelText('描述'), { target: { value: '课程静态资料' } })
+        fireEvent.click(within(dialog).getByRole('button', { name: '创建' }))
+
+        expect(screen.getByText('课程资料')).toBeInTheDocument()
+        expect(screen.getByText('共 2 个知识库')).toBeInTheDocument()
+        expect(screen.getByText('知识库创建成功')).toBeInTheDocument()
+    })
+
+    it('文档页支持名称搜索、文件选择、切分策略和切片跳转', () => {
+        localStorage.setItem('token', 'mock-token')
+        window.history.pushState({}, '', '/documents')
+        render(<App />)
+
+        const searchInput = screen.getByRole('searchbox', { name: '搜索文档名称' })
+        fireEvent.change(searchInput, { target: { value: 'missing' } })
+        expect(screen.getByText('暂无匹配的文档')).toBeInTheDocument()
+
+        fireEvent.change(searchInput, { target: { value: '' } })
+
+        const studentRow = screen.getByRole('row', { name: /student\.csv/ })
+        fireEvent.click(within(studentRow).getByRole('button', { name: '切分文档' }))
+        const splitDialog = screen.getByRole('dialog')
+        expect(screen.queryByRole('combobox', { name: '切分策略' })).not.toBeInTheDocument()
+        expect(screen.getByText('根据语义和段落结构自动识别内容边界，适合大多数混合格式文档。')).toBeInTheDocument()
+        expect(screen.getByText('按固定字符数或 Token 长度拆分，便于控制片段大小和召回范围。')).toBeInTheDocument()
+        expect(screen.getByText('按 PDF 或文档页码拆分，适合需要保留页面上下文的资料。')).toBeInTheDocument()
+        expect(screen.getByText('识别标题层级并按章节组织内容，适合规范的 Markdown 或技术文档。')).toBeInTheDocument()
+        const headingStrategy = within(splitDialog).getByRole('radio', { name: /标题切分/ })
+        fireEvent.click(headingStrategy)
+        expect(headingStrategy).toHaveAttribute('aria-checked', 'true')
+        fireEvent.click(within(splitDialog).getByRole('button', { name: '开始切分' }))
+        expect(screen.getByRole('row', { name: /student\.csv.*标题切分/ })).toBeInTheDocument()
+        expect(screen.getByText('文档切分完成')).toBeInTheDocument()
+
+        const fileInput = screen.getByLabelText('选择上传文档')
+        expect(fileInput).toHaveAttribute('accept', expect.stringContaining('.pdf'))
+        expect(fileInput).toHaveAttribute('accept', expect.stringContaining('.docx'))
+        expect(fileInput).toHaveAttribute('accept', expect.stringContaining('.png'))
+
+        fireEvent.change(fileInput, {
+            target: { files: [new File(['course'], 'course.pdf', { type: 'application/pdf' })] },
+        })
+        expect(screen.getByRole('link', { name: 'course.pdf' })).toBeInTheDocument()
+        expect(screen.getByText('文档已添加')).toBeInTheDocument()
+
+        fireEvent.click(screen.getByRole('link', { name: 'student.csv' }))
+        expect(window.location.pathname).toBe('/chunks')
+        expect(screen.getByRole('heading', { name: '切片管理' })).toBeInTheDocument()
+    })
+
+    it('切片页支持搜索、视图切换和本地新增', () => {
+        localStorage.setItem('token', 'mock-token')
+        window.history.pushState({}, '', '/chunks')
+        render(<App />)
+
+        const searchInput = screen.getByRole('textbox', { name: '搜索切片 ID' })
+        fireEvent.change(searchInput, { target: { value: 'doc-1-1' } })
+        expect(screen.getByText(/学生姓名: alice/)).toBeInTheDocument()
+        expect(screen.queryByText(/学生姓名: 张三/)).not.toBeInTheDocument()
+
+        expect(screen.queryByRole('combobox', { name: '切片策略' })).not.toBeInTheDocument()
+
+        fireEvent.change(searchInput, { target: { value: '' } })
+        fireEvent.click(screen.getByLabelText('表格视图'))
+        expect(screen.getByRole('columnheader', { name: '字符数' })).toBeInTheDocument()
+
+        fireEvent.click(screen.getByRole('button', { name: '新增切片' }))
+        const dialog = screen.getByRole('dialog')
+        fireEvent.click(within(dialog).getByRole('button', { name: '保存' }))
+        expect(within(dialog).getByRole('alert')).toHaveTextContent('请输入切片内容')
+
+        fireEvent.change(within(dialog).getByLabelText('切片内容'), { target: { value: '课程名称: RAG 实战' } })
+        fireEvent.click(within(dialog).getByRole('button', { name: '保存' }))
+        expect(screen.getByText('课程名称: RAG 实战')).toBeInTheDocument()
+        expect(screen.getByText('切片新增成功')).toBeInTheDocument()
+    })
+
+    it('检索调试页支持参数调整并展示静态结果', () => {
+        localStorage.setItem('token', 'mock-token')
+        window.history.pushState({}, '', '/debug')
+        render(<App />)
+
+        const topKInput = screen.getByLabelText('结果返回数量', { selector: 'input' })
+        fireEvent.change(topKInput, { target: { value: '3' } })
+        expect(topKInput).toHaveValue(3)
+
+        const rerankSwitch = screen.getByRole('switch', { name: '混排模型' })
+        expect(screen.queryByRole('combobox', { name: '选择混排模型' })).not.toBeInTheDocument()
+        fireEvent.click(rerankSwitch)
+        expect(rerankSwitch).toBeChecked()
+        expect(screen.getByRole('combobox', { name: '选择混排模型' })).toBeEnabled()
+        expect(screen.getByText('豆包 Remark Rerank')).toBeInTheDocument()
+
+        fireEvent.click(screen.getByRole('button', { name: '检索' }))
+        expect(screen.getByText(/学生姓名: 张三/)).toBeInTheDocument()
+        expect(screen.getByText('相似度 0.99')).toBeInTheDocument()
+        expect(screen.getByText('检索完成')).toBeInTheDocument()
+
+        fireEvent.click(screen.getByRole('button', { name: '创建服务' }))
+        expect(screen.getByRole('heading', { name: '创建服务调用' })).toBeInTheDocument()
+        fireEvent.click(screen.getByRole('button', { name: '确认创建' }))
+        expect(screen.getByText('服务调用创建成功')).toBeInTheDocument()
+
+        fireEvent.click(screen.getByRole('button', { name: 'API 调用' }))
+        expect(screen.getByRole('heading', { name: 'API 调用' })).toBeInTheDocument()
+        expect(screen.getByText('/api/service-calls/knowledge-retrieval/search')).toBeInTheDocument()
+        expect(screen.getByText('rag_demo_key')).toBeInTheDocument()
+    })
+
+    it('知识问答页按聊天消息列表展示并支持本地提问', () => {
+        localStorage.setItem('token', 'mock-token')
+        window.history.pushState({}, '', '/qa')
+        render(<App />)
+
+        expect(screen.getByRole('heading', { name: '知识问答' })).toBeInTheDocument()
+        expect(screen.getByText('根据知识库中的 student.csv，张三 的成绩是 100 分。')).toBeInTheDocument()
+        expect(screen.getByRole('link', { name: '知识问答' })).toHaveAttribute('data-active', 'true')
+
+        const rerankSwitch = screen.getByRole('switch', { name: '混排模型' })
+        expect(screen.queryByRole('combobox', { name: '选择混排模型' })).not.toBeInTheDocument()
+        fireEvent.click(rerankSwitch)
+        expect(screen.getByRole('combobox', { name: '选择混排模型' })).toBeInTheDocument()
+        expect(screen.getByText('豆包 Remark Rerank')).toBeInTheDocument()
+
+        fireEvent.click(screen.getByRole('button', { name: '创建服务' }))
+        const dialog = screen.getByRole('dialog')
+        expect(within(dialog).getByLabelText('服务调用名称')).toHaveValue('知识问答服务')
+        fireEvent.click(within(dialog).getByRole('button', { name: '确认创建' }))
+        fireEvent.click(screen.getByRole('button', { name: 'API 调用' }))
+        expect(screen.getByText('/api/service-calls/knowledge-qa/chat')).toBeInTheDocument()
+        fireEvent.click(screen.getByRole('button', { name: '关闭' }))
+
+        fireEvent.change(screen.getByRole('textbox', { name: '提问内容' }), { target: { value: 'alice 的成绩是多少？' } })
+        fireEvent.click(screen.getByRole('button', { name: '发送问题' }))
+
+        expect(screen.getByText('alice 的成绩是多少？')).toBeInTheDocument()
+        expect(screen.getByText('我会根据当前知识库中的文档检索相关内容，并返回可追溯的回答。')).toBeInTheDocument()
     })
 })
