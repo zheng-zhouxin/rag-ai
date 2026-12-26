@@ -10,6 +10,7 @@ import { CharacterTextSplitter, MarkdownTextSplitter, RecursiveCharacterTextSpli
 import xlsx from 'xlsx'
 
 import { AiEngineError } from './errors.js'
+import type { ImageUnderstandingEngine } from './image-understanding-engine.js'
 
 // cspell:ignore defval blankrows
 
@@ -30,24 +31,30 @@ export type DocumentSplitOptions = {
 
 type LoadedDocuments = {
     documents: Document[]
-    loader: 'csv' | 'docx' | 'excel' | 'pdf' | 'text'
+    loader: 'csv' | 'docx' | 'excel' | 'image' | 'pdf' | 'text'
 }
 
 const imageExtensions = new Set(['.jpeg', '.jpg', '.png', '.webp'])
 const textExtensions = new Set(['.md', '.markdown', '.txt'])
 
 export class DocumentProcessor {
+    constructor(private readonly imageUnderstandingEngine?: ImageUnderstandingEngine) {}
+
     async createChunks(filePath: string, fileName: string, mimeType: string, options: DocumentSplitOptions): Promise<DocumentChunkDraft[]> {
         const extension = path.extname(fileName).toLowerCase()
         if (imageExtensions.has(extension)) {
-            return [
-                {
-                    content: `[图片文档] ${fileName}`,
-                    image: await readFile(filePath),
-                    mimeType: mimeType || `image/${extension.slice(1)}`,
-                    metadata: { contentType: 'image', sourceName: fileName },
-                },
-            ]
+            if (!this.imageUnderstandingEngine) {
+                throw new AiEngineError('未配置图片理解引擎，无法处理图片文档')
+            }
+            const imageMimeType = mimeType || `image/${extension.slice(1)}`
+            const understoodText = await this.imageUnderstandingEngine.understand(await readFile(filePath), imageMimeType, fileName)
+            return this.createChunkDrafts(
+                [new Document({ pageContent: understoodText, metadata: { sourceName: fileName } })],
+                'image',
+                fileName,
+                options,
+                extension
+            )
         }
 
         let loadedDocuments: LoadedDocuments
@@ -61,12 +68,22 @@ export class DocumentProcessor {
         }
         const { documents, loader } = loadedDocuments
         const normalizedDocuments = options.strategy === 'intelligent' && loader === 'csv' ? this.normalizeCsvRows(documents) : documents
-        const sourceDocuments = options.strategy === 'page' ? this.toPageDocuments(normalizedDocuments) : normalizedDocuments
+        return this.createChunkDrafts(normalizedDocuments, loader, fileName, options, extension)
+    }
+
+    private async createChunkDrafts(
+        documents: Document[],
+        loader: LoadedDocuments['loader'],
+        fileName: string,
+        options: DocumentSplitOptions,
+        extension: string
+    ): Promise<DocumentChunkDraft[]> {
+        const sourceDocuments = options.strategy === 'page' ? this.toPageDocuments(documents) : documents
         const splitDocuments = await this.createSplitter(options, extension).splitDocuments(sourceDocuments)
         const chunks = splitDocuments.filter(document => document.pageContent.trim())
 
         if (chunks.length === 0) {
-            throw new AiEngineError('文档没有可处理的文本内容')
+            throw new AiEngineError(loader === 'image' ? '图片文档没有可处理的文本内容' : '文档没有可处理的文本内容')
         }
 
         return chunks.map((document, index) => ({

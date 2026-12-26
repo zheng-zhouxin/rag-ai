@@ -2,7 +2,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import xlsx from 'xlsx'
 
 import { DocumentProcessor } from '../src/index.js'
@@ -158,5 +158,25 @@ describe('DocumentProcessor', () => {
 
         expect(chunks).toHaveLength(1)
         expect(chunks[0]).toMatchObject({ content: '[图片文档] diagram.png', image, mimeType: 'image/png' })
+    })
+
+    it('图片文档先经过多模态理解，再按当前策略生成文本切片', async () => {
+        const image = Buffer.from('image-bytes')
+        const filePath = await createFile('diagram.png', image)
+        const understand = vi.fn().mockResolvedValue('# 课程成绩\n张三 的成绩是 100 分')
+        const imageAwareProcessor = new DocumentProcessor({ understand })
+        const chunks = await imageAwareProcessor.createChunks(filePath, 'diagram.png', 'image/png', {
+            strategy: 'intelligent',
+            chunkSize: 1000,
+            chunkOverlap: 100,
+        })
+
+        expect(chunks).toHaveLength(1)
+        expect(understand).toHaveBeenCalledWith(image, 'image/png', 'diagram.png')
+        expect(chunks[0]).toMatchObject({
+            content: '# 课程成绩\n张三 的成绩是 100 分',
+            metadata: { contentType: 'text', loader: 'image', sourceName: 'diagram.png', strategy: 'intelligent', chunkNo: 0 },
+        })
+        expect(chunks[0]).not.toHaveProperty('image')
     })
 })

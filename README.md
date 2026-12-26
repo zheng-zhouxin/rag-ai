@@ -1,6 +1,6 @@
 # RAG AI
 
-当前版本提供注册登录鉴权、按用户隔离的知识库管理，以及文档上传、LangChain 加载与切片、豆包多模态嵌入和 PGVector 向量存储。向量检索和知识问答仍为后续版本内容。
+当前版本提供注册登录鉴权、按用户隔离的知识库管理，以及文档上传、LangChain 加载与切片、图片文档的豆包多模态理解、豆包多模态嵌入和 PGVector 向量存储。向量检索和知识问答仍为后续版本内容。
 
 ## 技术栈
 
@@ -46,7 +46,7 @@ pnpm dev
 首次启动 PostgreSQL 时会自动创建 `vector` 扩展和业务表。文档导入按以下阶段执行：
 
 ```text
-上传存储 -> LangChain 加载与切片 -> doubao-embedding-vision 向量化 -> chunks.embedding
+上传存储 -> 图片多模态理解（图片文档） -> LangChain 加载与切片 -> doubao-embedding-vision 向量化 -> chunks.embedding
 ```
 
 嵌入模型使用火山方舟 OpenAI 兼容接口，通过以下环境变量配置：
@@ -56,6 +56,8 @@ OPENAI_BASE_URL=https://ark.cn-beijing.volces.com/api/v3
 OPENAI_API_KEY=replace-with-your-ark-api-key
 RAG_EMBEDDING_MODEL=doubao-embedding-vision
 RAG_EMBEDDING_TIMEOUT_MS=30000
+RAG_VISION_MODEL=doubao-seed-2.1-turbo
+RAG_VISION_TIMEOUT_MS=60000
 ```
 
 基础鉴权接口：

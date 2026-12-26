@@ -16,7 +16,7 @@ export type ChatEngineStreamEvent =
     | { type: 'answer'; content: string }
     | { type: 'usage'; inputTokens: number; outputTokens: number }
 
-const systemPrompt = `你是妙码知识库的问答助手。
+const systemPrompt = `你是知识库的问答助手。
 只能依据提供的知识库资料回答，不得补充资料中不存在的事实。
 如果资料不足以回答，明确说明“根据当前知识库资料无法确定”。
 回答应简洁、准确，不要在回答中添加 [资料1]、[资料2] 之类的方括号引用标记，引用资料会在界面中单独展示。`
