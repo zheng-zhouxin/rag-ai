@@ -1,0 +1,16 @@
+:80 {
+	root * /usr/share/caddy
+	encode zstd gzip
+
+	# 后端地址可通过 API_UPSTREAM 覆盖，默认对接 compose 中的 server 服务
+	@api path /api/*
+	handle @api {
+		reverse_proxy {$API_UPSTREAM:server:3000}
+	}
+
+	# SPA 路由回退到 index.html
+	handle {
+		try_files {path} /index.html
+		file_server
+	}
+}

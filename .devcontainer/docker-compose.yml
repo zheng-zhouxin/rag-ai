@@ -1,3 +1,10 @@
+# 本地启动：docker compose -f .devcontainer/docker-compose.yml up -d --build --wait
+name: zzx-rag-stack
+
+x-build-args: &build-args
+  NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmmirror.com}
+  TRUST_LOCKFILE: ${TRUST_LOCKFILE:-false}
+
 services:
   postgres:
     image: pgvector/pgvector:pg18@sha256:cfc72b1855032394d52da450a3f08a122610aa39c3782f5349a1414639e57b99
@@ -6,19 +13,76 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       POSTGRES_DB: ${POSTGRES_DB:-zzx_rag}
-      TZ: Asia/Shanghai
-    ports:
-      - '${POSTGRES_PORT:-5432}:5432'
     volumes:
-      - postgres-data:/var/lib/postgresql
+      - stack-pgdata:/var/lib/postgresql
       - ./postgres-init:/docker-entrypoint-initdb.d:ro
+    # 仅绑定回环地址，方便本机数据库客户端调试，不对局域网暴露
+    ports:
+      - '127.0.0.1:5432:5432'
     healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}']
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
       interval: 5s
-      timeout: 5s
-      retries: 10
-      start_period: 10s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+
+  server:
+    build:
+      context: ..
+      dockerfile: apps/backend/server/Dockerfile
+      args: *build-args
+    env_file:
+      - path: ../apps/backend/server/.env
+        required: false
+    environment:
+      PORT: '3000'
+      DATABASE_HOST: postgres
+      DATABASE_PORT: '5432'
+      DATABASE_USER: ${POSTGRES_USER:-postgres}
+      DATABASE_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      DATABASE_NAME: ${POSTGRES_DB:-zzx_rag}
+      DATABASE_SYNCHRONIZE: ${DATABASE_SYNCHRONIZE:-true}
+      DOCUMENT_STORAGE_PATH: /app/apps/backend/server/.data/uploads
+    # 未配置 JWT_SECRET 时生成临时密钥，重启后需重新登录。
+    command:
+      - sh
+      - -ec
+      - |
+        if [ -z "$${JWT_SECRET:-}" ]; then
+          export JWT_SECRET="$$(node -p 'require("node:crypto").randomBytes(32).toString("hex")')"
+        fi
+        exec node dist/main.js
+    volumes:
+      - stack-uploads:/app/apps/backend/server/.data/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD', 'node', '-e', 'fetch("http://127.0.0.1:3000/api/health").then(r => process.exit(r.ok ? 0 : 1))']
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ..
+      dockerfile: apps/frontend/web/Dockerfile
+      args: *build-args
+    environment:
+      API_UPSTREAM: server:3000
+    ports:
+      - '127.0.0.1:${WEB_PORT:-8080}:80'
+    depends_on:
+      server:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1/']
+      interval: 5s
+      timeout: 3s
+      retries: 6
     restart: unless-stopped
 
 volumes:
-  postgres-data:
+  stack-pgdata:
+  stack-uploads:

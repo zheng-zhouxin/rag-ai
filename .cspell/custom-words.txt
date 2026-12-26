@@ -12,6 +12,7 @@ isready
 Kwargs
 langchain
 nestjs
+pgdata
 pgvector
 pnpm
 postgresql
