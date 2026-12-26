@@ -9,5 +9,6 @@ import { KnowledgeQaService } from './knowledge-qa.service.js'
     imports: [AiEngineModule, RetrievalModule],
     controllers: [KnowledgeQaController],
     providers: [KnowledgeQaService],
+    exports: [KnowledgeQaService],
 })
 export class KnowledgeQaModule {}

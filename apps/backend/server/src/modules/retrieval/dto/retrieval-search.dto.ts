@@ -29,12 +29,7 @@ export class RetrievalKnowledgeBaseDto {
     weight!: number
 }
 
-export class RetrievalSearchDto {
-    @IsString()
-    @MinLength(1)
-    @MaxLength(1500)
-    query!: string
-
+export class RetrievalConfigDto {
     @IsArray()
     @ArrayMinSize(1)
     @ArrayMaxSize(15)
@@ -72,4 +67,11 @@ export class RetrievalSearchDto {
     @IsString()
     @MaxLength(100)
     rerankModel?: string
+}
+
+export class RetrievalSearchDto extends RetrievalConfigDto {
+    @IsString()
+    @MinLength(1)
+    @MaxLength(1500)
+    query!: string
 }

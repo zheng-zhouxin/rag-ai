@@ -72,11 +72,13 @@ const initialDocument = {
 describe('App', () => {
     let mockDocuments: Array<Record<string, unknown>>
     let mockChunks: Array<Record<string, unknown>>
+    let mockServiceCalls: Array<Record<string, unknown>>
 
     beforeEach(() => {
         fetchMock.mockReset()
         mockDocuments = []
         mockChunks = [initialChunk]
+        mockServiceCalls = []
         fetchMock.mockImplementation(async (input, init) => {
             const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
             const method = init?.method ?? 'GET'
@@ -99,6 +101,42 @@ describe('App', () => {
             }
             if (url.endsWith('/api/currentUser')) {
                 return jsonResponse({ data: { id: 1, username: 'demo-user' }, success: true })
+            }
+            if (url.includes('/api/service-calls?capability=') && method === 'GET') {
+                const capability = new URL(url, window.location.origin).searchParams.get('capability')
+                return jsonResponse({ data: mockServiceCalls.filter(serviceCall => serviceCall.capability === capability), success: true })
+            }
+            if (url.endsWith('/api/service-calls') && method === 'POST' && requestBody) {
+                const serviceCall = {
+                    id: 'svc-1',
+                    capability: requestBody.capability,
+                    name: requestBody.name,
+                    description: requestBody.description || null,
+                    config: requestBody.config,
+                    apiKeys: [],
+                    createdAt: '2026-08-04T08:00:00.000Z',
+                    updatedAt: '2026-08-04T08:00:00.000Z',
+                }
+                mockServiceCalls.unshift(serviceCall)
+                return jsonResponse({ data: serviceCall, success: true }, 201)
+            }
+            const serviceApiKeyMatch = url.match(/\/api\/service-calls\/(svc-\d+)\/api-keys$/)
+            if (serviceApiKeyMatch && method === 'POST' && requestBody) {
+                const serviceCall = mockServiceCalls.find(item => item.id === serviceApiKeyMatch[1])
+                const keyIndex = Array.isArray(serviceCall?.apiKeys) ? serviceCall.apiKeys.length : 0
+                const apiKey = {
+                    id: `key-${keyIndex + 1}`,
+                    serviceCallId: serviceApiKeyMatch[1],
+                    name: requestBody.name,
+                    key: keyIndex === 0 ? 'mk_test_key' : `mk_test_key_${keyIndex + 1}`,
+                    creator: 'demo-user',
+                    createdAt: '2026-08-04T08:00:00.000Z',
+                    updatedAt: '2026-08-04T08:00:00.000Z',
+                }
+                if (serviceCall) {
+                    serviceCall.apiKeys = [...(serviceCall.apiKeys as Array<Record<string, unknown>>), apiKey]
+                }
+                return jsonResponse({ data: apiKey, success: true }, 201)
             }
             if (url.endsWith('/api/knowledge-bases') && method === 'POST' && requestBody) {
                 return jsonResponse(
@@ -678,12 +716,46 @@ describe('App', () => {
         fireEvent.click(screen.getByRole('button', { name: '创建服务' }))
         expect(screen.getByRole('heading', { name: '创建服务调用' })).toBeInTheDocument()
         fireEvent.click(screen.getByRole('button', { name: '确认创建' }))
-        expect(screen.getByText('服务调用创建成功')).toBeInTheDocument()
+        await waitFor(() =>
+            expect(fetchMock).toHaveBeenCalledWith('/api/service-calls/svc-1/api-keys', expect.objectContaining({ method: 'POST' }))
+        )
 
-        fireEvent.click(screen.getByRole('button', { name: 'API 调用' }))
-        expect(screen.getByRole('heading', { name: 'API 调用' })).toBeInTheDocument()
-        expect(screen.getByText('/api/retrieval/search')).toBeInTheDocument()
-        expect(screen.getByText('rag_demo_key')).toBeInTheDocument()
+        const createServiceRequest = fetchMock.mock.calls.find(
+            ([input, init]) => String(input).endsWith('/api/service-calls') && init?.method === 'POST'
+        )
+        expect(JSON.parse(String(createServiceRequest?.[1]?.body))).toEqual({
+            capability: 'retrieval',
+            name: '知识检索服务',
+            description: '提供多知识库检索能力',
+            config: {
+                knowledgeBases: [{ knowledgeBaseId: 1, weight: 1 }],
+                topK: 3,
+                minScore: 0,
+                denseWeight: 0.5,
+                rerank: true,
+                rerankModel: 'doubao-rerank',
+            },
+        })
+
+        fireEvent.click(screen.getByRole('button', { name: '查看服务 知识检索服务' }))
+        expect(screen.getByRole('heading', { name: '服务详情' })).toBeInTheDocument()
+        expect(screen.getByText('/api/service-calls/svc-1/retrieval')).toBeInTheDocument()
+        expect(screen.getAllByText('mk_test_key')).toHaveLength(2)
+
+        fireEvent.click(screen.getByRole('button', { name: '创建 API Key' }))
+        const apiKeyDialog = screen.getAllByRole('dialog').at(-1)
+        expect(apiKeyDialog).toBeDefined()
+        fireEvent.change(within(apiKeyDialog!).getByLabelText('API Key 名称'), { target: { value: '移动端' } })
+        fireEvent.click(within(apiKeyDialog!).getByRole('button', { name: '确认创建' }))
+        await waitFor(() =>
+            expect(
+                fetchMock.mock.calls.filter(([input, init]) => String(input).endsWith('/api-keys') && init?.method === 'POST')
+            ).toHaveLength(2)
+        )
+        expect(screen.getByRole('button', { name: '查看 API Key 移动端' })).toBeInTheDocument()
+        expect(screen.getAllByText('mk_test_key_2')).toHaveLength(2)
+
+        fireEvent.click(screen.getByRole('button', { name: '关闭' }))
     })
 
     it('刷新检索调试页后恢复已选择的知识库', async () => {
@@ -706,6 +778,25 @@ describe('App', () => {
         expect(screen.getByText('(1/15)')).toBeInTheDocument()
         fireEvent.change(screen.getByLabelText('检索内容'), { target: { value: '张三 成绩是多少？' } })
         expect(screen.getByRole('button', { name: '检索' })).toBeEnabled()
+    })
+
+    it('服务调用达到五个后禁止继续创建', async () => {
+        mockServiceCalls = Array.from({ length: 5 }, (_, index) => ({
+            id: `svc-${index + 1}`,
+            capability: 'retrieval',
+            name: `检索服务 ${index + 1}`,
+            description: null,
+            config: {},
+            apiKeys: [],
+            createdAt: '2026-08-03T08:00:00.000Z',
+            updatedAt: '2026-08-03T08:00:00.000Z',
+        }))
+        localStorage.setItem('token', 'mock-token')
+        window.history.pushState({}, '', '/debug')
+        render(<App />)
+
+        expect(await screen.findByText(/5\/5/)).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: '创建服务' })).toBeDisabled()
     })
 
     it('知识问答页检索所选知识库并展示模型回答与引用资料', async () => {
@@ -738,8 +829,31 @@ describe('App', () => {
         const dialog = screen.getByRole('dialog')
         expect(within(dialog).getByLabelText('服务调用名称')).toHaveValue('知识问答服务')
         fireEvent.click(within(dialog).getByRole('button', { name: '确认创建' }))
+        await waitFor(() =>
+            expect(fetchMock).toHaveBeenCalledWith('/api/service-calls/svc-1/api-keys', expect.objectContaining({ method: 'POST' }))
+        )
+
+        const createServiceRequest = fetchMock.mock.calls.find(
+            ([input, init]) => String(input).endsWith('/api/service-calls') && init?.method === 'POST'
+        )
+        expect(JSON.parse(String(createServiceRequest?.[1]?.body))).toEqual({
+            capability: 'knowledge_qa',
+            name: '知识问答服务',
+            description: '提供知识库问答能力',
+            config: {
+                knowledgeBases: [{ knowledgeBaseId: 1, weight: 1 }],
+                topK: 5,
+                minScore: 0,
+                denseWeight: 0.5,
+                rerank: true,
+                rerankModel: 'doubao-rerank',
+            },
+        })
+
         fireEvent.click(screen.getByRole('button', { name: 'API 调用' }))
-        expect(screen.getByText('/api/service-calls/knowledge-qa/chat')).toBeInTheDocument()
+        expect(screen.getByRole('heading', { name: '服务详情' })).toBeInTheDocument()
+        expect(screen.getByText('/api/service-calls/svc-1/chat/stream')).toBeInTheDocument()
+        expect(screen.getAllByText('mk_test_key')).toHaveLength(2)
         fireEvent.click(screen.getByRole('button', { name: '关闭' }))
 
         const questionInput = screen.getByRole('textbox', { name: '提问内容' })

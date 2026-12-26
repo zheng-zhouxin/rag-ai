@@ -8,6 +8,7 @@ import { DocumentModule } from './modules/document/document.module.js'
 import { KnowledgeBaseModule } from './modules/knowledge-base/knowledge-base.module.js'
 import { KnowledgeQaModule } from './modules/knowledge-qa/knowledge-qa.module.js'
 import { RetrievalModule } from './modules/retrieval/retrieval.module.js'
+import { ServiceCallModule } from './modules/service-call/service-call.module.js'
 import { UserModule } from './modules/user/user.module.js'
 
 @Module({
@@ -32,6 +33,7 @@ import { UserModule } from './modules/user/user.module.js'
         DocumentModule,
         RetrievalModule,
         KnowledgeQaModule,
+        ServiceCallModule,
     ],
     controllers: [AppController],
 })

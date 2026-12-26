@@ -170,6 +170,66 @@ export type KnowledgeQaStreamEvent =
           message: string
       }
 
+export type ServiceCapability = 'retrieval' | 'knowledge_qa'
+
+export type ServiceCallConfig = Omit<RetrievalSearchInput, 'query'>
+
+export type ApiKey = {
+    id: string
+    serviceCallId: string
+    name: string
+    key: string
+    creator: string
+    createdAt: string
+    updatedAt: string
+}
+
+export type ServiceCall = {
+    id: string
+    capability: ServiceCapability
+    name: string
+    description: string | null
+    config: ServiceCallConfig
+    apiKeys: ApiKey[]
+    createdAt: string
+    updatedAt: string
+}
+
+export type CreateServiceCallInput = {
+    capability: ServiceCapability
+    name: string
+    description?: string
+    config: ServiceCallConfig
+}
+
+export type CreateApiKeyInput = {
+    name: string
+}
+
+export type ServiceCallListResponse = ApiSuccess<ServiceCall[]>
+
+export type ServiceCallResponse = ApiSuccess<ServiceCall>
+
+export type ApiKeyResponse = ApiSuccess<ApiKey>
+
+export type ServiceRetrievalRequest = {
+    query: string
+}
+
+export type ServiceChatRequest = {
+    message: string
+    query?: string
+    conversationId?: string
+}
+
+export type ServiceCallStreamEvent =
+    | {
+          type: 'metadata'
+          requestId: string
+          conversationId: string
+      }
+    | KnowledgeQaStreamEvent
+
 export type ApiErrorResponse = {
     error: string
     message: string | string[]

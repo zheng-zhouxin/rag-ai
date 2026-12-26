@@ -378,11 +378,23 @@ export function KnowledgeQaPage() {
                         onRerankModelChange={setRerankModel}
                     />
                     <ApiServicePanel
+                        capability="knowledge_qa"
                         capabilityName="问答"
                         defaultServiceName="知识问答服务"
                         defaultServiceDescription="提供知识库问答能力"
-                        endpoint="/api/service-calls/knowledge-qa/chat"
+                        config={{
+                            knowledgeBases: selectedKnowledgeBases.map(item => ({
+                                knowledgeBaseId: item.knowledgeBase.id,
+                                weight: item.weight,
+                            })),
+                            topK,
+                            minScore,
+                            denseWeight: 0.5,
+                            rerank,
+                            ...(rerank ? { rerankModel } : {}),
+                        }}
                         sampleQuery="张三 的成绩是多少？"
+                        disabled={selectedKnowledgeBases.length === 0}
                     />
                 </aside>
 

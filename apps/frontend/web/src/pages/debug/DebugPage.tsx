@@ -104,11 +104,23 @@ export function DebugPage() {
                     />
 
                     <ApiServicePanel
+                        capability="retrieval"
                         capabilityName="检索"
                         defaultServiceName="知识检索服务"
                         defaultServiceDescription="提供多知识库检索能力"
-                        endpoint="/api/retrieval/search"
+                        config={{
+                            knowledgeBases: selectedKnowledgeBases.map(item => ({
+                                knowledgeBaseId: item.knowledgeBase.id,
+                                weight: item.weight,
+                            })),
+                            topK,
+                            minScore,
+                            denseWeight: 0.5,
+                            rerank,
+                            ...(rerank ? { rerankModel } : {}),
+                        }}
                         sampleQuery={sampleQuery}
+                        disabled={selectedKnowledgeBases.length === 0}
                     />
                 </aside>
 
