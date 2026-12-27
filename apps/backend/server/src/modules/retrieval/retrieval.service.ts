@@ -7,24 +7,31 @@ import { In, Repository } from 'typeorm'
 import { ChunkEntity } from '../../entities/chunk.entity.js'
 import { KnowledgeBaseEntity } from '../../entities/knowledge-base.entity.js'
 import type { RetrievalSearchDto } from './dto/retrieval-search.dto.js'
+/** 原生 SQL 返回的原始行：PostgreSQL 的 int/numeric 会以字符串返回，故统一放宽类型 */
 type RawRetrievalResult = {
-    chunkId: number | string
-    knowledgeBaseId: number | string
-    knowledgeBaseName: string
-    documentId: number | string
-    sourceName: string
-    content: string
-    score: number | string
-    metadata: Record<string, unknown> | null
+    chunkId: number | string // 切片 id
+    knowledgeBaseId: number | string // 所属知识库 id
+    knowledgeBaseName: string // 知识库名称，用于展示命中来源
+    documentId: number | string // 来源文档 id
+    sourceName: string // 原始文件名
+    content: string // 切片正文
+    score: number | string // 相似度，余弦距离换算而来
+    metadata: Record<string, unknown> | null // 结构化元数据，可能为 null
 }
 
+/** 打分后的中间结构：同时保留原始结果与加权分数，用于排序 */
 type RankedRetrievalResult = {
-    result: RetrievalResult
-    weightedScore: number
+    result: RetrievalResult // 对外返回的结果项
+    weightedScore: number // 相似度 × 知识库权重，仅用于排序
 }
 
+// 把相似度夹到 [0, 1]，规避浮点误差导致的越界
 const clampScore = (score: number) => Math.min(1, Math.max(0, score))
 
+/**
+ * 检索服务：先用向量在候选知识库内做近邻召回，再按权重与阈值收敛结果。
+ * 相似度用 pgvector 的余弦距离（<=>）换算成 1 - 距离。
+ */
 @Injectable()
 export class RetrievalService {
     constructor(
@@ -36,6 +43,7 @@ export class RetrievalService {
         private readonly embeddingEngine: EmbeddingEngine
     ) {}
 
+    /** 执行检索：校验知识库归属 → 问题向量化 → 每个知识库各取 topK → 加权排序后截断 */
     async search(user: AuthUser, input: RetrievalSearchDto): Promise<RetrievalSearchResponse> {
         const query = input.query.trim()
         if (!query) {
@@ -43,6 +51,7 @@ export class RetrievalService {
         }
 
         const knowledgeBaseIds = input.knowledgeBases.map(item => item.knowledgeBaseId)
+        // 只查出属于当前用户的知识库，数量不一致说明存在越权或已删除的 id
         const ownedKnowledgeBases = await this.knowledgeBaseRepository.find({
             where: { id: In(knowledgeBaseIds), ownerId: user.id },
             select: { id: true },
@@ -55,6 +64,7 @@ export class RetrievalService {
         try {
             vector = await this.embeddingEngine.embedQuery(query)
         } catch (error) {
+            // 引擎侧错误多为配置问题，转为 400 让前端能直接提示用户
             if (error instanceof AiEngineError) {
                 throw new BadRequestException(error.message)
             }
@@ -95,20 +105,22 @@ export class RetrievalService {
                 FROM ranked_chunks
                 WHERE rank <= $3
             `,
+            // 向量以 pgvector 文本格式传入，避免自定义类型映射；rank 按知识库分区保证多库都有召回
             [`[${vector.join(',')}]`, knowledgeBaseIds, input.topK]
         )) as RawRetrievalResult[]
 
         const weights = new Map(input.knowledgeBases.map(item => [item.knowledgeBaseId, item.weight]))
         const results = rows
             .map(row => this.toRankedRetrievalResult(row, weights.get(Number(row.knowledgeBaseId)) ?? 1))
-            .filter(item => item.result.score >= input.minScore)
-            .sort((left, right) => right.weightedScore - left.weightedScore)
-            .slice(0, input.topK)
+            .filter(item => item.result.score >= input.minScore) // 先按阈值过滤低质量命中
+            .sort((left, right) => right.weightedScore - left.weightedScore) // 再按加权分排序
+            .slice(0, input.topK) // 多库合并后统一截断，防止结果过多
             .map(item => item.result)
 
         return {
             data: {
                 query,
+                // 回显本次检索参数，便于前端复现与调参
                 params: {
                     query,
                     knowledgeBases: input.knowledgeBases,
@@ -124,6 +136,7 @@ export class RetrievalService {
         }
     }
 
+    /** 原始行转结果对象：统一转数字、裁剪相似度到 [0,1]，并算出加权分 */
     private toRankedRetrievalResult(row: RawRetrievalResult, weight: number): RankedRetrievalResult {
         const score = clampScore(Number(row.score))
         return {
@@ -134,10 +147,10 @@ export class RetrievalService {
                 documentId: Number(row.documentId),
                 sourceName: row.sourceName,
                 content: row.content,
-                score: Number(score.toFixed(6)),
+                score: Number(score.toFixed(6)), // 保留 6 位，避免浮点噪声影响展示
                 metadata: row.metadata ?? {},
             },
-            weightedScore: score * weight,
+            weightedScore: score * weight, // 权重只在排序阶段生效，不改变展示的原始相似度
         }
     }
 }

@@ -9,8 +9,14 @@ import { KnowledgeBaseModule } from '../knowledge-base/knowledge-base.module.js'
 import { DocumentController } from './document.controller.js'
 import { DocumentService } from './document.service.js'
 
+/** 文档模块：上传、切分、向量化与切片管理 */
 @Module({
-    imports: [TypeOrmModule.forFeature([DocumentEntity, ChunkEntity, KnowledgeBaseEntity]), AiEngineModule, KnowledgeBaseModule],
+    imports: [
+        // 三个仓储：文档、切片，以及同步统计计数时直接更新的知识库
+        TypeOrmModule.forFeature([DocumentEntity, ChunkEntity, KnowledgeBaseEntity]),
+        AiEngineModule, // 提供 DocumentProcessor 与 EmbeddingEngine
+        KnowledgeBaseModule, // 提供归属校验能力
+    ],
     controllers: [DocumentController],
     providers: [DocumentService],
 })
