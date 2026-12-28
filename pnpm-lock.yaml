@@ -123,6 +123,9 @@ importers:
       multer:
         specifier: ^2.2.0
         version: 2.5.0
+      nodemailer:
+        specifier: ^11.4.0
+        version: 11.4.0
       passport:
         specifier: ^0.7.0
         version: 0.7.0
@@ -154,6 +157,9 @@ importers:
       '@types/node':
         specifier: ^22.15.0
         version: 22.19.1
+      '@types/nodemailer':
+        specifier: ^8.0.2
+        version: 8.0.2
       '@types/passport-jwt':
         specifier: ^4.0.1
         version: 4.0.2
@@ -2584,6 +2590,9 @@ packages:
   '@types/node@22.19.1':
     resolution: {integrity: sha512-LCCV0HdSZZZb34qifBsyWlUmok6W7ouER+oQIGBScS8EsZsQbrtFTUrDX4hOl+CS6p7cnNC4td+qrSVGSCTUfQ==}
 
+  '@types/nodemailer@8.0.2':
+    resolution: {integrity: sha512-c7M5ox8p0nEOfbJ2E9Qcmt8/QCu/VzsiAhzBiZbvky2PhKZDHpKB3sQHBM5MEZNkCfBOaS6S9//AGPRTNB7IaA==}
+
   '@types/passport-jwt@4.0.2':
     resolution: {integrity: sha512-TD4HbUm1Z3+VN7Atlnd8kLMrXAk6qO1MKLfQ8YSV5bMWwrZ1Sk45TD02wyL3BMcpjTw2Kriuu3KmPZ2e6W/AGQ==}
 
@@ -4456,6 +4465,10 @@ packages:
   node-releases@2.0.70:
     resolution: {integrity: sha512-y/7KPRPlbPTIQqq+nXYiP3FPcnKP/9jGrMDENgjy72T2S6XhtnSjry0wbQhi7h/CR5BuR5Q4gN7zURnq9BEWIA==}
     engines: {node: '>=18'}
+
+  nodemailer@11.4.0:
+    resolution: {integrity: sha512-QBKGdTjfrPZQaqVYiq8fORsH4/kDb3gSoYtARkD0RPTP51OXm1eZdWW1lBapbTpHWq5vQrrL7vj60O3fYZzUSw==}
+    engines: {node: '>=20.0.0'}
 
   object-assign@4.1.1:
     resolution: {integrity: sha512-rJgTQnkUnH1sFw8yT6VSU3zD3sWmu6sZhIseY8VX+GRu3P6F7Fu+JNDoXfklElbLJSnc3FUQHVe4cU5hj+BcUg==}
@@ -7411,6 +7424,10 @@ snapshots:
     dependencies:
       undici-types: 6.21.0
 
+  '@types/nodemailer@8.0.2':
+    dependencies:
+      '@types/node': 22.19.1
+
   '@types/passport-jwt@4.0.2':
     dependencies:
       '@types/jsonwebtoken': 9.0.10
@@ -9246,6 +9263,8 @@ snapshots:
       whatwg-url: 5.0.0
 
   node-releases@2.0.70: {}
+
+  nodemailer@11.4.0: {}
 
   object-assign@4.1.1: {}
 

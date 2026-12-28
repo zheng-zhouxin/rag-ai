@@ -106,15 +106,15 @@ describe('App', () => {
             const method = init?.method ?? 'GET'
             const requestBody = typeof init?.body === 'string' ? (JSON.parse(init.body) as Record<string, string>) : undefined
 
-            // 认证域：注册与登录都回显请求中的用户名，登录额外返回固定 access_token，便于断言本地会话写入。
+            // 认证域：注册回显请求中的邮箱与用户名，登录额外返回固定 access_token，便于断言本地会话写入。
             if (url.endsWith('/api/user/register') && requestBody) {
-                return jsonResponse({ data: { id: 1, username: requestBody.username }, success: true })
+                return jsonResponse({ data: { id: 1, username: requestBody.username, email: requestBody.email }, success: true })
             }
             if (url.endsWith('/api/auth/login') && requestBody) {
                 return jsonResponse({
                     data: {
                         access_token: 'test-access-token',
-                        user: { id: 1, username: requestBody.username },
+                        user: { id: 1, username: 'demo-user', email: 'demo@example.com' },
                     },
                     success: true,
                 })
@@ -123,7 +123,7 @@ describe('App', () => {
                 return jsonResponse({ success: true })
             }
             if (url.endsWith('/api/currentUser')) {
-                return jsonResponse({ data: { id: 1, username: 'demo-user' }, success: true })
+                return jsonResponse({ data: { id: 1, username: 'demo-user', email: 'demo@example.com' }, success: true })
             }
             // 服务调用域：列表按 capability 过滤，创建后写入内存集合并固定返回 svc-1，供后续 API Key 子路由定位父级。
             if (url.includes('/api/service-calls?capability=') && method === 'GET') {
@@ -466,17 +466,20 @@ describe('App', () => {
         expect(screen.queryByLabelText('确认密码')).not.toBeInTheDocument()
     })
 
-    it('注册提交保留表单值并显示 Docs 风格反馈', async () => {
+    it('注册提交后提示查收验证邮件并切回登录', async () => {
         window.history.pushState({}, '', '/account/login')
         render(<App />)
 
         fireEvent.click(screen.getByRole('button', { name: '注册' }))
+        fireEvent.change(screen.getByLabelText('邮箱'), { target: { value: 'demo@example.com' } })
         fireEvent.change(screen.getByLabelText('用户名'), { target: { value: 'demo-user' } })
         fireEvent.change(screen.getByLabelText('密码'), { target: { value: 'demo-password' } })
         fireEvent.click(screen.getByRole('button', { name: '注册' }))
 
-        expect(await screen.findByText('注册成功，请前往登录')).toBeInTheDocument()
-        expect(screen.getByLabelText('用户名')).toHaveValue('demo-user')
+        expect(await screen.findByText('注册成功，请查收验证邮件后登录')).toBeInTheDocument()
+        // 注册成功后切回登录态，用户名与邮箱输入框合并为账号输入框，且账号预填刚注册的邮箱
+        expect(screen.queryByLabelText('用户名')).not.toBeInTheDocument()
+        expect(screen.getByLabelText('邮箱 / 用户名')).toHaveValue('demo@example.com')
         expect(screen.getByLabelText('密码')).toHaveValue('demo-password')
     })
 
@@ -484,7 +487,7 @@ describe('App', () => {
         window.history.pushState({}, '', '/account/login')
         render(<App />)
 
-        fireEvent.change(screen.getByLabelText('用户名'), { target: { value: 'demo-user' } })
+        fireEvent.change(screen.getByLabelText('邮箱 / 用户名'), { target: { value: 'demo@example.com' } })
         fireEvent.change(screen.getByLabelText('密码'), { target: { value: 'demo-password' } })
         fireEvent.click(screen.getByRole('button', { name: '登录' }))
 
@@ -493,18 +496,21 @@ describe('App', () => {
         expect(window.location.pathname).toBe('/knowledge-bases')
         expect(localStorage.getItem('token')).toBe('test-access-token')
         expect(localStorage.getItem('username')).toBe('demo-user')
+        // 账号原样提交到 account 字段，由服务端决定用邮箱还是用户名匹配
+        const loginRequest = fetchMock.mock.calls.find(([input]) => String(input).endsWith('/api/auth/login'))
+        expect(JSON.parse(String(loginRequest?.[1]?.body))).toEqual({ account: 'demo@example.com', password: 'demo-password' })
     })
 
     it('登录失败时展示后端错误且不创建会话', async () => {
-        fetchMock.mockResolvedValueOnce(jsonResponse({ error: 'Unauthorized', message: '用户名或密码错误', statusCode: 401 }, 401))
+        fetchMock.mockResolvedValueOnce(jsonResponse({ error: 'Unauthorized', message: '邮箱/用户名或密码错误', statusCode: 401 }, 401))
         window.history.pushState({}, '', '/account/login')
         render(<App />)
 
-        fireEvent.change(screen.getByLabelText('用户名'), { target: { value: 'demo-user' } })
+        fireEvent.change(screen.getByLabelText('邮箱 / 用户名'), { target: { value: 'demo-user' } })
         fireEvent.change(screen.getByLabelText('密码'), { target: { value: 'wrong-password' } })
         fireEvent.click(screen.getByRole('button', { name: '登录' }))
 
-        expect(await screen.findByText('用户名或密码错误')).toBeInTheDocument()
+        expect(await screen.findByText('邮箱/用户名或密码错误')).toBeInTheDocument()
         expect(localStorage.getItem('token')).toBeNull()
         expect(window.location.pathname).toBe('/account/login')
     })

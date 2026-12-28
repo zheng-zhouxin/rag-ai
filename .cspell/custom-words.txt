@@ -1,5 +1,6 @@
 commitizen
 commitlint
+Consolas
 cspell
 dependencygraph
 dotenv
@@ -12,12 +13,14 @@ isready
 Kwargs
 langchain
 nestjs
+Neue
 pgdata
 pgvector
 pnpm
 postgresql
 prettier
 Rerank
+Segoe
 shadcn
 tailwindcss
 textsplitters

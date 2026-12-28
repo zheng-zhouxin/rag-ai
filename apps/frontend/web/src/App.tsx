@@ -7,6 +7,7 @@ import { KnowledgeBaseLayout } from './layouts/KnowledgeBaseLayout'
 import { WorkspaceLayout } from './layouts/WorkspaceLayout'
 import { AUTH_SESSION_CHANGED_EVENT, getAuthToken } from './lib/auth-session'
 import { AuthPage } from './pages/auth/AuthPage'
+import { VerifyEmailPage } from './pages/auth/VerifyEmailPage'
 import { ChunksPage } from './pages/chunks/ChunksPage'
 import { DebugPage } from './pages/debug/DebugPage'
 import { DocumentsPage } from './pages/documents/DocumentsPage'
@@ -41,6 +42,11 @@ function createRouter() {
         {
             path: '/account/login',
             element: <AuthPage />,
+        },
+        {
+            // 邮箱验证页：由邮件链接携带 token 进入，验证结果就地展示，无需登录
+            path: '/account/verify',
+            element: <VerifyEmailPage />,
         },
         {
             path: '/',

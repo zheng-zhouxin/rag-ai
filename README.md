@@ -60,10 +60,23 @@ RAG_VISION_MODEL=doubao-seed-2.1-turbo
 RAG_VISION_TIMEOUT_MS=60000
 ```
 
+注册邮箱验证邮件通过 SMTP 发送，未配置时验证链接会打印在后端日志中：
+
+```bash
+APP_URL=http://localhost:5173
+SMTP_HOST=smtp.163.com
+SMTP_PORT=465
+SMTP_SECURE=true
+SMTP_USER=replace-with-your-smtp-account
+SMTP_PASSWORD=replace-with-your-smtp-auth-code
+MAIL_FROM_NAME=知识库
+```
+
 基础鉴权接口：
 
-- `POST /api/user/register`
-- `POST /api/auth/login`
+- `POST /api/user/register`（注册后发送邮箱验证邮件）
+- `GET /api/auth/verify?token=`（邮箱验证，通过后才能登录）
+- `POST /api/auth/login`（`account` 可填邮箱或用户名，注册后需先完成邮箱验证）
 - `GET /api/currentUser`
 - `POST /api/auth/logout`
 

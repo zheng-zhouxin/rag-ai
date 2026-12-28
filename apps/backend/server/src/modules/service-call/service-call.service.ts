@@ -99,7 +99,7 @@ export class ServiceCallService {
 
         return {
             serviceCall: this.toServiceCall(serviceCall),
-            user: { id: serviceCall.owner.id, username: serviceCall.owner.username },
+            user: { id: serviceCall.owner.id, username: serviceCall.owner.username, email: serviceCall.owner.email },
         }
     }
 

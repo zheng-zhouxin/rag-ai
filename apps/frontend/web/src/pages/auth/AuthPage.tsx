@@ -14,6 +14,8 @@ import { World } from './World'
  * 登录与注册共用的表单取值结构，字段与后端认证接口一一对应。
  */
 type AuthFormValues = {
+    account: string
+    email: string
     username: string
     password: string
 }
@@ -41,6 +43,8 @@ export function AuthPage() {
     // 表单取值与校验规则统一交给 react-hook-form，提交时才读取当前值。
     const form = useForm<AuthFormValues>({
         defaultValues: {
+            account: '',
+            email: '',
             username: '',
             password: '',
         },
@@ -53,15 +57,15 @@ export function AuthPage() {
     // 请求进行中时禁用提交按钮，避免重复提交同一份凭证。
     const [isSubmitting, setIsSubmitting] = useState(false)
 
-    // 登录与注册共用同一套提交逻辑：登录即建立会话并跳转，注册只创建账号。
+    // 登录与注册共用同一套提交逻辑：登录即建立会话并跳转，注册只创建账号并发送验证邮件。
     const handleSubmit = async (values: AuthFormValues) => {
-        // 用户名两端的空格属于误输入需剔除，密码必须原样提交。
-        const credentials = { username: values.username.trim(), password: values.password }
+        // 账号与邮箱两端的空格属于误输入需剔除，密码必须原样提交。
+        const email = values.email.trim()
         setIsSubmitting(true)
 
         try {
             if (inputType === 'login') {
-                const response = await login(credentials)
+                const response = await login({ account: values.account.trim(), password: values.password })
                 // 会话写入本地存储，后续请求的鉴权头依赖这份数据。
                 saveAuthSession(response.data.access_token, response.data.user)
                 toast({ variant: 'success', title: '登录成功' })
@@ -70,8 +74,11 @@ export function AuthPage() {
                 return
             }
 
-            await register(credentials)
-            toast({ title: '注册成功，请前往登录' })
+            await register({ email, username: values.username.trim(), password: values.password })
+            // 注册后必须先去邮箱点验证链接，因此不建立会话，而是切回登录态等待验证完成。
+            toast({ title: '注册成功，请查收验证邮件后登录' })
+            // 顺带把刚注册的邮箱填进账号框，切回登录时无需重复输入。
+            form.setValue('account', email)
             setInputType('login')
         } catch (error) {
             // 优先展示后端返回的业务错误，非接口异常时用兜底文案。
@@ -123,24 +130,65 @@ export function AuthPage() {
                         </div>
                         <Form {...form}>
                             <form onSubmit={form.handleSubmit(handleSubmit)}>
-                                {/* 用户名：必填，且不短于 3 个字符 */}
-                                <FormField
-                                    control={form.control}
-                                    rules={{
-                                        required: '请输入用户名',
-                                        minLength: { value: 3, message: '用户名至少需要 3 个字符' },
-                                    }}
-                                    name="username"
-                                    render={({ field }) => (
-                                        <FormItem>
-                                            <FormLabel>用户名</FormLabel>
-                                            <FormControl>
-                                                <Input {...field} placeholder="请输入用户名" />
-                                            </FormControl>
-                                            <FormMessage />
-                                        </FormItem>
-                                    )}
-                                />
+                                {/* 登录只要一个账号框，邮箱或用户名都能登录 */}
+                                {inputType === 'login' && (
+                                    <FormField
+                                        control={form.control}
+                                        rules={{ required: '请输入邮箱或用户名' }}
+                                        name="account"
+                                        render={({ field }) => (
+                                            <FormItem>
+                                                <FormLabel>邮箱 / 用户名</FormLabel>
+                                                <FormControl>
+                                                    <Input {...field} placeholder="请输入邮箱或用户名" />
+                                                </FormControl>
+                                                <FormMessage />
+                                            </FormItem>
+                                        )}
+                                    />
+                                )}
+                                {/* 注册分别填写邮箱与用户名：邮箱用于验证与登录，用户名仅用于展示 */}
+                                {inputType === 'register' && (
+                                    <>
+                                        <FormField
+                                            control={form.control}
+                                            rules={{
+                                                required: '请输入邮箱',
+                                                pattern: {
+                                                    value: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
+                                                    message: '请输入有效的邮箱地址',
+                                                },
+                                            }}
+                                            name="email"
+                                            render={({ field }) => (
+                                                <FormItem>
+                                                    <FormLabel>邮箱</FormLabel>
+                                                    <FormControl>
+                                                        <Input {...field} type="email" placeholder="请输入邮箱" />
+                                                    </FormControl>
+                                                    <FormMessage />
+                                                </FormItem>
+                                            )}
+                                        />
+                                        <FormField
+                                            control={form.control}
+                                            rules={{
+                                                required: '请输入用户名',
+                                                minLength: { value: 3, message: '用户名至少需要 3 个字符' },
+                                            }}
+                                            name="username"
+                                            render={({ field }) => (
+                                                <FormItem className="mt-2">
+                                                    <FormLabel>用户名</FormLabel>
+                                                    <FormControl>
+                                                        <Input {...field} placeholder="请输入用户名" />
+                                                    </FormControl>
+                                                    <FormMessage />
+                                                </FormItem>
+                                            )}
+                                        />
+                                    </>
+                                )}
                                 {/* 密码：必填，且不短于 8 个字符，输入内容做遮蔽 */}
                                 <FormField
                                     control={form.control}

@@ -1,15 +1,23 @@
 // ===== 认证 =====
 
-/** 登录/注册时提交的凭据 */
+/** 登录时提交的凭据：账号可填邮箱或用户名 */
 export type AuthCredentials = {
-    username: string // 登录名
+    account: string // 邮箱或用户名，服务端两者都会尝试匹配
     password: string // 明文密码，仅在传输中出现，服务端只保存哈希
+}
+
+/** 注册时提交的凭据：邮箱与用户名分别填写，登录时二者都能作为账号 */
+export type RegisterCredentials = {
+    email: string // 注册邮箱，唯一，注册后需点击邮件链接验证
+    username: string // 界面展示用用户名，全局唯一
+    password: string // 明文密码，服务端只保存哈希
 }
 
 /** 对外暴露的用户信息，不含密码哈希等敏感字段 */
 export type AuthUser = {
     id: number // 用户主键
-    username: string // 登录名
+    username: string // 展示用用户名
+    email: string // 登录邮箱
 }
 
 /** 统一的成功响应外壳：data 为业务数据，success 恒为 true */
@@ -34,6 +42,11 @@ export type CurrentUserResponse = ApiSuccess<AuthUser> // 由 token 解析出的
 export type LogoutResponse = {
     success: true // 固定 true，表示登出请求已处理
 }
+
+/** 邮箱验证响应，message 为可直接展示的提示文案 */
+export type EmailVerifyResponse = ApiSuccess<{
+    message: string // 验证结果说明，如「邮箱验证成功，请登录」
+}>
 
 // ===== 知识库 =====
 
