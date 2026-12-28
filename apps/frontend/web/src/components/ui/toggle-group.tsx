@@ -5,11 +5,16 @@ import * as React from 'react'
 import { cn } from '../../lib/utils'
 import { toggleVariants } from './toggle'
 
+/** 把 ToggleGroup 的 variant / size 下发给组内 ToggleGroupItem，避免逐项重复传参。 */
 const ToggleGroupContext = React.createContext<VariantProps<typeof toggleVariants>>({
     size: 'default',
     variant: 'default',
 })
 
+/**
+ * 切换按钮组，type 决定单选（single）还是多选（multiple）。
+ * 点击选中项可取消选中，因此默认不需要额外的受控逻辑。
+ */
 function ToggleGroup({
     className,
     variant,
@@ -24,6 +29,7 @@ function ToggleGroup({
     )
 }
 
+/** 组内单个按钮，视觉上首尾各自圆角、中间相邻拼接成一条，故去掉圆角与左侧边框。 */
 function ToggleGroupItem({
     className,
     children,
@@ -31,6 +37,7 @@ function ToggleGroupItem({
     size,
     ...props
 }: React.ComponentProps<typeof ToggleGroupPrimitive.Item> & VariantProps<typeof toggleVariants>) {
+    // 样式以组上下发的为准，子项自身的 variant / size 仅在上下文缺省时兜底
     const context = React.useContext(ToggleGroupContext)
 
     return (

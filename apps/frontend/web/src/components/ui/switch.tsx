@@ -3,6 +3,10 @@ import * as React from 'react'
 
 import { cn } from '../../lib/utils'
 
+/**
+ * 开关组件，基于 Radix Switch；受控时用 checked + onCheckedChange。
+ * 轨道与滑块的颜色 / 位移均由 data-state 属性驱动，无需在业务侧判断状态。
+ */
 function Switch({ className, ...props }: React.ComponentProps<typeof SwitchPrimitive.Root>) {
     return (
         <SwitchPrimitive.Root

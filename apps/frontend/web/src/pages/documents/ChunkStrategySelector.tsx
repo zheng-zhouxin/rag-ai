@@ -2,15 +2,23 @@ import { Card } from '../../components/ui'
 import { cn } from '../../lib/utils'
 import { chunkStrategies, type ChunkStrategy } from './document-model'
 
+/**
+ * 选择器的受控参数：选中值由父级表单持有，切换时通过回调回传新的策略。
+ */
 type ChunkStrategySelectorProps = {
     value: ChunkStrategy
     onValueChange: (value: ChunkStrategy) => void
 }
 
+/**
+ * 切分策略选择器：把 document-model 中的策略渲染成单选卡片，
+ * 用原生 radio 语义（radiogroup/radio + aria-checked）保证键盘与读屏可用。
+ */
 export function ChunkStrategySelector({ value, onValueChange }: ChunkStrategySelectorProps) {
     return (
         <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="切分策略">
             {chunkStrategies.map(strategy => {
+                // 选中项用主色描边与浅色底强调，未选中项只在悬停时高亮边框。
                 const isSelected = value === strategy.value
 
                 return (

@@ -23,11 +23,17 @@ import { useToast } from '../hooks/use-toast'
 import { clearAuthSession, getStoredUsername } from '../lib/auth-session'
 import { logout } from '../services/auth'
 
+/**
+ * 工作台左侧导航栏。
+ * 包含产品标识、一级导航（知识库 / 检索调试 / 知识问答）以及底部当前用户与退出入口；
+ * 移动端选中导航项后需主动收起抽屉，桌面端侧栏常驻则无需处理。
+ */
 function WorkspaceSidebar() {
     const location = useLocation()
     const navigate = useNavigate()
     const { toast } = useToast()
     const { isMobile, setOpenMobile } = useSidebar()
+    // 用户名从本地会话读取，缺失时用占位文案兜底，避免头像/标题出现空白
     const username = getStoredUsername()?.trim() || '用户'
     const navigationItems = [
         { label: '知识库', to: '/knowledge-bases', icon: Database },
@@ -41,6 +47,7 @@ function WorkspaceSidebar() {
         }
     }
 
+    // 退出登录：先尽力通知后端注销（失败不阻塞），再清理本地会话，最后带上当前地址跳登录页以便登录后回跳
     const handleLogout = () => {
         const redirect = `${location.pathname}${location.search}`
 
@@ -52,6 +59,7 @@ function WorkspaceSidebar() {
 
     return (
         <Sidebar>
+            {/* 品牌区：logo 与产品名整体作为回到知识库首页的入口 */}
             <SidebarHeader>
                 <div className="flex h-14 items-center px-2 lg:h-[60px]">
                     <NavLink
@@ -66,6 +74,7 @@ function WorkspaceSidebar() {
                 </div>
             </SidebarHeader>
 
+            {/* 一级导航：知识库作为一级栏目，其下所有子路由（详情/文档/切片）都保持高亮 */}
             <SidebarContent>
                 <SidebarGroup>
                     <SidebarGroupLabel>工作台</SidebarGroupLabel>
@@ -91,6 +100,7 @@ function WorkspaceSidebar() {
                 </SidebarGroup>
             </SidebarContent>
 
+            {/* 底部用户区：头像取用户名首字母，下方为退出登录 */}
             <SidebarFooter>
                 <SidebarMenu>
                     <SidebarMenuItem>
@@ -116,11 +126,17 @@ function WorkspaceSidebar() {
     )
 }
 
+/**
+ * 登录后工作台的根布局：左侧导航 + 右侧内容区。
+ * SidebarProvider 统一维护侧栏折叠状态，各业务布局通过 Outlet 渲染在 SidebarInset 内；
+ * 高度锁定为视口高（h-svh），使内部页面自行处理滚动而不会撑出整页滚动条。
+ */
 export function WorkspaceLayout() {
     return (
         <SidebarProvider>
             <WorkspaceSidebar />
             <SidebarInset className="h-svh">
+                {/* 子路由（知识库、检索调试、知识问答）在此渲染 */}
                 <Outlet />
             </SidebarInset>
         </SidebarProvider>

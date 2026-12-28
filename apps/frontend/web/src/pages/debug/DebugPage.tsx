@@ -13,9 +13,15 @@ import { useToast } from '../../hooks/use-toast'
 import { ApiRequestError } from '../../services/api'
 import { searchKnowledgeBases } from '../../services/retrieval'
 
+// 输入框为空时一键填入的示例问题，用于快速验证检索链路是否通畅。
 const sampleQuery = '张三 成绩是多少？'
+// 把接口异常统一转成可展示的文案，非接口错误使用兜底提示。
 const getErrorMessage = (error: unknown) => (error instanceof ApiRequestError ? error.message : '请求失败，请稍后重试')
 
+/**
+ * 检索调试页：左侧挑选知识库并调整检索参数，右侧展示命中的切片与相似度，
+ * 同时提供一份与当前参数同步的 API 配置面板，便于把调试结果接入业务代码。
+ */
 export function DebugPage() {
     const { toast } = useToast()
     const {
@@ -27,15 +33,18 @@ export function DebugPage() {
         reloadKnowledgeBases,
     } = useKnowledgeBaseSelection('retrieval')
     const [query, setQuery] = useState('')
+    // 检索参数：返回条数、最低相似度、是否开启重排以及所选重排模型。
     const [topK, setTopK] = useState(10)
     const [minScore, setMinScore] = useState(0)
     const [rerank, setRerank] = useState(false)
     const [rerankModel, setRerankModel] = useState<string>(RERANK_MODELS[0].value)
     const [results, setResults] = useState<RetrievalResult[]>([])
+    // hasSearched 用于区分「尚未检索」与「检索后无命中」两种空态。
     const [hasSearched, setHasSearched] = useState(false)
     const [searching, setSearching] = useState(false)
     const [searchError, setSearchError] = useState('')
 
+    // 知识库变化后清空旧结果，避免不同库的命中结果混在同一个列表里。
     const handleKnowledgeBasesChange = (selected: SelectedKnowledgeBase[]) => {
         updateSelectedKnowledgeBases(selected)
         setHasSearched(false)
@@ -43,16 +52,19 @@ export function DebugPage() {
         setSearchError('')
     }
 
+    // 查询内容非空且至少选中一个知识库才发起请求，否则直接忽略。
     const handleSearch = async () => {
         const normalizedQuery = query.trim()
         if (!normalizedQuery || selectedKnowledgeBases.length === 0) {
             return
         }
 
+        // 先置为已检索，让右侧立即切到加载态而不是停留在引导页。
         setSearching(true)
         setHasSearched(true)
         setSearchError('')
         try {
+            // denseWeight 固定 0.5；仅开启重排时才把重排模型带给后端。
             const response = await searchKnowledgeBases({
                 query: normalizedQuery,
                 knowledgeBases: selectedKnowledgeBases.map(item => ({
@@ -72,6 +84,7 @@ export function DebugPage() {
                 description: `返回 ${response.data.results.length} 条命中结果`,
             })
         } catch (error) {
+            // 失败时清空结果，只保留错误文案供用户重试。
             setResults([])
             setSearchError(getErrorMessage(error))
         } finally {
@@ -82,6 +95,7 @@ export function DebugPage() {
     return (
         <WorkspacePage title="检索调试" contentClassName="p-0 sm:p-0">
             <div className="grid min-h-[calc(100dvh-4rem)] gap-0 lg:h-[calc(100dvh-4rem)] lg:min-h-0 lg:grid-cols-[26rem_auto_minmax(0,1fr)]">
+                {/* 左侧配置区：知识库选择、检索参数与 API 调用面板 */}
                 <aside className="grid content-start gap-3 p-4 sm:p-6 lg:min-h-0 lg:overflow-y-auto lg:py-6 lg:pr-4 lg:pl-6">
                     <KnowledgeBaseSelector
                         knowledgeBases={knowledgeBases}
@@ -92,6 +106,7 @@ export function DebugPage() {
                         onRetry={reloadKnowledgeBases}
                     />
 
+                    {/* 检索参数：返回条数、最低相似度与重排设置 */}
                     <RetrievalSettingsPanel
                         topK={topK}
                         minScore={minScore}
@@ -103,6 +118,7 @@ export function DebugPage() {
                         onRerankModelChange={setRerankModel}
                     />
 
+                    {/* 把当前参数拼成可复制的接口配置与示例请求，方便直接接入业务 */}
                     <ApiServicePanel
                         capability="retrieval"
                         capabilityName="检索"
@@ -124,9 +140,11 @@ export function DebugPage() {
                     />
                 </aside>
 
+                {/* 窄屏用横线、宽屏用竖线分隔左右两栏 */}
                 <Separator className="lg:hidden" />
                 <Separator orientation="vertical" className="hidden lg:block" />
 
+                {/* 右侧结果区：顶部为检索表单，下方按状态切换展示内容 */}
                 <section className="relative flex min-h-[42rem] min-w-0 flex-col overflow-hidden bg-muted/40 lg:h-full lg:min-h-0">
                     <form
                         className="shrink-0 px-4 pt-4 sm:px-6 sm:pt-6"
@@ -137,6 +155,7 @@ export function DebugPage() {
                     >
                         <div className="mx-auto grid w-full max-w-3xl gap-2">
                             <div className="flex justify-end">
+                                {/* 一键填入示例问题，省去手输测试数据 */}
                                 <Button type="button" variant="ghost" size="sm" onClick={() => setQuery(sampleQuery)}>
                                     <History aria-hidden="true" />
                                     检索历史
@@ -174,6 +193,7 @@ export function DebugPage() {
                     </form>
 
                     <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 pt-6 sm:p-6 sm:pt-6">
+                        {/* 结果区状态：未检索 / 检索中 / 检索失败 / 无命中 / 命中列表 */}
                         {!hasSearched ? (
                             <div className="grid h-full min-h-80 place-items-center text-center">
                                 <div className="grid max-w-sm place-items-center gap-3">
@@ -211,6 +231,7 @@ export function DebugPage() {
                             </div>
                         ) : (
                             <div className="mx-auto grid w-full max-w-3xl gap-3">
+                                {/* 命中卡片：相似度、来源文件、切片 ID、所属知识库与原文片段 */}
                                 {results.map(result => (
                                     <Card key={result.chunkId} className="gap-4 py-5 shadow-none">
                                         <CardHeader className="grid gap-3 px-5 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-center">

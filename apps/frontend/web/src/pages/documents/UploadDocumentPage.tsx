@@ -11,20 +11,28 @@ import { processDocument, uploadDocument, vectorizeDocument } from '../../servic
 import { ChunkStrategySelector } from './ChunkStrategySelector'
 import { acceptedDocumentTypes, type ChunkStrategy, supportedDocumentExtensions } from './document-model'
 
+/**
+ * 文档上传页：先在本地校验文件类型，再串联「上传 -> 切片 -> 向量化」三个接口，
+ * 全部成功后回到文档列表；任一步失败都把后端错误展示在参数区下方。
+ */
 export function UploadDocumentPage() {
     const { knowledgeBase } = useKnowledgeBaseContext()
     const navigate = useNavigate()
     const { toast } = useToast()
     const [file, setFile] = useState<File | null>(null)
+    // 切分方式与参数：默认智能切分；长度与重叠以字符串保存，提交前再转数字校验。
     const [strategy, setStrategy] = useState<ChunkStrategy>('intelligent')
     const [chunkSize, setChunkSize] = useState('1000')
     const [chunkOverlap, setChunkOverlap] = useState('100')
+    // 三个错误分别对应文件选择、切分参数与接口调用，互不覆盖。
     const [fileError, setFileError] = useState('')
     const [configError, setConfigError] = useState('')
     const [uploadError, setUploadError] = useState('')
     const [isSubmitting, setIsSubmitting] = useState(false)
+    // 取消与导入成功后都回到文档列表。
     const documentsPath = `/knowledge-bases/${knowledgeBase.id}/documents`
 
+    // 仅按扩展名做前置校验，真正的格式解析与内容识别交给后端。
     const handleFileChange = (event: ChangeEvent<HTMLInputElement>) => {
         const selectedFile = event.target.files?.[0]
 
@@ -33,6 +41,7 @@ export function UploadDocumentPage() {
         }
 
         const extension = selectedFile.name.split('.').pop()?.toLocaleLowerCase() ?? ''
+        // 类型不在白名单时清空选择并重置 input，保证同一文件下次选择仍能触发 change。
         if (!supportedDocumentExtensions.includes(extension)) {
             setFile(null)
             setFileError('请选择 PDF、图片、Excel、Word 或 Markdown 文件')
@@ -45,12 +54,14 @@ export function UploadDocumentPage() {
         event.target.value = ''
     }
 
+    // 依次执行上传、切片、向量化，三步都成功才算导入完成。
     const handleComplete = async () => {
         if (!file) {
             setFileError('请先选择需要上传的文档')
             return
         }
 
+        // 切片长度限制在 100-4000，重叠长度必须小于切片长度，否则后端会拒绝。
         const normalizedChunkSize = Number(chunkSize)
         const normalizedChunkOverlap = Number(chunkOverlap)
         if (
@@ -68,6 +79,7 @@ export function UploadDocumentPage() {
         setIsSubmitting(true)
         setUploadError('')
         try {
+            // 后续两步都依赖上一步返回的文档 ID，因此必须串行调用。
             const uploadResponse = await uploadDocument(knowledgeBase.id, file, {
                 strategy,
                 chunkSize: normalizedChunkSize,
@@ -88,8 +100,10 @@ export function UploadDocumentPage() {
 
     return (
         <div className="flex h-full min-h-0 flex-col">
+            {/* 表单区可滚动，底部操作条常驻 */}
             <div className="min-h-0 flex-1 overflow-y-auto">
                 <div className="grid gap-8 pb-8">
+                    {/* 第一步：选择文档，并提示支持的文件类型 */}
                     <section className="grid gap-4" aria-labelledby="upload-file-title">
                         <div className="grid gap-1">
                             <h3 id="upload-file-title" className="text-sm font-semibold">
@@ -98,6 +112,7 @@ export function UploadDocumentPage() {
                             <p className="text-xs text-muted-foreground">PDF、图片、Excel、Word、Markdown</p>
                         </div>
 
+                        {/* 已选文件展示名称与大小并可移除；未选择时给出虚线选择区 */}
                         {file ? (
                             <div className="flex min-h-20 items-center justify-between gap-4 rounded-lg border px-4 py-3">
                                 <div className="flex min-w-0 items-center gap-3">
@@ -138,6 +153,7 @@ export function UploadDocumentPage() {
                         )}
                     </section>
 
+                    {/* 第二步：选择切分方式，卡片式单选 */}
                     <section className="grid gap-4" aria-labelledby="chunk-strategy-title">
                         <div className="grid gap-1">
                             <h3 id="chunk-strategy-title" className="text-sm font-semibold">
@@ -148,6 +164,7 @@ export function UploadDocumentPage() {
                         <ChunkStrategySelector value={strategy} onValueChange={setStrategy} />
                     </section>
 
+                    {/* 第三步：切分参数，说明文案随所选策略变化 */}
                     <section className="grid gap-4" aria-labelledby="chunk-config-title">
                         <div className="grid gap-1">
                             <h3 id="chunk-config-title" className="text-sm font-semibold">
@@ -202,6 +219,7 @@ export function UploadDocumentPage() {
                 </div>
             </div>
 
+            {/* 底部操作条：取消返回文档列表，完成触发整条导入流程 */}
             <div
                 role="group"
                 aria-label="导入操作"

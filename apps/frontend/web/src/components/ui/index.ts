@@ -1,3 +1,4 @@
+// UI 基础组件统一出口：业务侧按需从本目录聚合引入，避免直接引用具体文件路径。
 export * from './avatar'
 export * from './badge'
 export * from './breadcrumb'

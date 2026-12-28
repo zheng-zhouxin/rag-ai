@@ -5,8 +5,13 @@ import * as React from 'react'
 
 import { cn } from '../../lib/utils'
 
+/** 消息队列容器，负责给组内所有 Toast 提供统一的计时与暂停上下文。 */
 const ToastProvider = ToastPrimitives.Provider
 
+/**
+ * 消息视口（固定定位的堆叠区域）。
+ * 移动端贴顶自上而下排列，桌面端贴右下并限制最大宽度。
+ */
 const ToastViewport = React.forwardRef<
     React.ElementRef<typeof ToastPrimitives.Viewport>,
     React.ComponentPropsWithoutRef<typeof ToastPrimitives.Viewport>
@@ -22,6 +27,11 @@ const ToastViewport = React.forwardRef<
 ))
 ToastViewport.displayName = ToastPrimitives.Viewport.displayName
 
+/**
+ * 消息卡片的样式变体。
+ * default 中性、destructive 危险操作反馈、success 成功反馈；
+ * 滑动手势相关类名由 Radix 注入的 data-swipe 状态驱动。
+ */
 const toastVariants = cva(
     'group pointer-events-auto relative flex w-full items-center justify-between space-x-2 overflow-hidden rounded-md border p-4 pr-6 shadow-lg transition-all data-[swipe=cancel]:translate-x-0 data-[swipe=end]:translate-x-[var(--radix-toast-swipe-end-x)] data-[swipe=move]:translate-x-[var(--radix-toast-swipe-move-x)] data-[swipe=move]:transition-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[swipe=end]:animate-out data-[state=closed]:fade-out-80 data-[state=closed]:slide-out-to-right-full data-[state=open]:slide-in-from-top-full data-[state=open]:sm:slide-in-from-bottom-full',
     {
@@ -38,6 +48,7 @@ const toastVariants = cva(
     }
 )
 
+/** 单条消息卡片，variant 决定配色，duration 控制自动关闭时长（毫秒）。 */
 const Toast = React.forwardRef<
     React.ElementRef<typeof ToastPrimitives.Root>,
     React.ComponentPropsWithoutRef<typeof ToastPrimitives.Root> & VariantProps<typeof toastVariants>
@@ -46,6 +57,7 @@ const Toast = React.forwardRef<
 ))
 Toast.displayName = ToastPrimitives.Root.displayName
 
+/** 消息内的操作按钮；借助 group-[.destructive] 跟随父级卡片切换为危险配色。 */
 const ToastAction = React.forwardRef<
     React.ElementRef<typeof ToastPrimitives.Action>,
     React.ComponentPropsWithoutRef<typeof ToastPrimitives.Action>
@@ -61,6 +73,7 @@ const ToastAction = React.forwardRef<
 ))
 ToastAction.displayName = ToastPrimitives.Action.displayName
 
+/** 关闭按钮，默认透明，悬停或用键盘聚焦时才显现，避免抢占视觉焦点。 */
 const ToastClose = React.forwardRef<
     React.ElementRef<typeof ToastPrimitives.Close>,
     React.ComponentPropsWithoutRef<typeof ToastPrimitives.Close>

@@ -10,13 +10,23 @@ import { login, register } from '../../services/auth'
 import { TaiJi } from './TaiJi'
 import { World } from './World'
 
+/**
+ * 登录与注册共用的表单取值结构，字段与后端认证接口一一对应。
+ */
 type AuthFormValues = {
     username: string
     password: string
 }
 
+/**
+ * 表单当前所处的模式，决定提交到登录接口还是注册接口，以及按钮文案。
+ */
 type AuthMode = 'login' | 'register'
 
+/**
+ * 解析并校验 ?redirect= 参数，避免开放重定向：
+ * 只接受站内绝对路径（单斜杠开头），并拒绝跳回登录页自身造成循环跳转。
+ */
 function getSafeRedirect(search: string) {
     const redirect = new URLSearchParams(search).get('redirect')
     const isAuthRoute = redirect?.startsWith('/account/login')
@@ -24,7 +34,11 @@ function getSafeRedirect(search: string) {
     return redirect?.startsWith('/') && !redirect.startsWith('//') && !isAuthRoute ? redirect : '/knowledge-bases'
 }
 
+/**
+ * 认证页：复用同一套表单在登录与注册之间切换，登录成功后写入本地会话并跳转到目标页。
+ */
 export function AuthPage() {
+    // 表单取值与校验规则统一交给 react-hook-form，提交时才读取当前值。
     const form = useForm<AuthFormValues>({
         defaultValues: {
             username: '',
@@ -34,18 +48,24 @@ export function AuthPage() {
     const location = useLocation()
     const navigate = useNavigate()
     const { toast } = useToast()
+    // 当前模式：注册成功后自动切回登录，由用户用新账号登录一次。
     const [inputType, setInputType] = useState<AuthMode>('login')
+    // 请求进行中时禁用提交按钮，避免重复提交同一份凭证。
     const [isSubmitting, setIsSubmitting] = useState(false)
 
+    // 登录与注册共用同一套提交逻辑：登录即建立会话并跳转，注册只创建账号。
     const handleSubmit = async (values: AuthFormValues) => {
+        // 用户名两端的空格属于误输入需剔除，密码必须原样提交。
         const credentials = { username: values.username.trim(), password: values.password }
         setIsSubmitting(true)
 
         try {
             if (inputType === 'login') {
                 const response = await login(credentials)
+                // 会话写入本地存储，后续请求的鉴权头依赖这份数据。
                 saveAuthSession(response.data.access_token, response.data.user)
                 toast({ variant: 'success', title: '登录成功' })
+                // replace 掉当前地址，用户后退时不会再回到登录页。
                 navigate(getSafeRedirect(location.search), { replace: true })
                 return
             }
@@ -54,6 +74,7 @@ export function AuthPage() {
             toast({ title: '注册成功，请前往登录' })
             setInputType('login')
         } catch (error) {
+            // 优先展示后端返回的业务错误，非接口异常时用兜底文案。
             toast({
                 variant: 'destructive',
                 title: inputType === 'login' ? '登录失败' : '注册失败',
@@ -66,6 +87,7 @@ export function AuthPage() {
 
     return (
         <div className="container relative h-screen w-full flex-row items-center justify-end grid max-w-none grid-cols-2 !min-w-[1300px]">
+            {/* 左侧品牌区：logo 与产品标语，只承担视觉展示 */}
             <div className="relative h-full flex-col bg-muted p-10 text-white dark:border-r flex">
                 <div className="relative z-20 flex items-center text-lg font-medium">
                     <svg
@@ -88,9 +110,11 @@ export function AuthPage() {
                     </blockquote>
                 </div>
             </div>
+            {/* 分栏中缝的太极与两侧粒子，属于纯装饰层，不接收任何交互 */}
             <TaiJi />
             <World yi="yin" />
             <World yi="yang" />
+            {/* 右侧表单区：标题、字段、提交按钮与登录/注册切换入口 */}
             <div className="lg:p-8">
                 <div className="flex items-center justify-center">
                     <div className="mx-auto grid w-[350px] gap-6">
@@ -99,6 +123,7 @@ export function AuthPage() {
                         </div>
                         <Form {...form}>
                             <form onSubmit={form.handleSubmit(handleSubmit)}>
+                                {/* 用户名：必填，且不短于 3 个字符 */}
                                 <FormField
                                     control={form.control}
                                     rules={{
@@ -116,6 +141,7 @@ export function AuthPage() {
                                         </FormItem>
                                     )}
                                 />
+                                {/* 密码：必填，且不短于 8 个字符，输入内容做遮蔽 */}
                                 <FormField
                                     control={form.control}
                                     name="password"
@@ -134,11 +160,13 @@ export function AuthPage() {
                                     )}
                                 />
 
+                                {/* 按钮文案与提交目标都跟随当前模式 */}
                                 <Button type="submit" className="w-full mt-4" disabled={isSubmitting}>
                                     {inputType === 'login' ? '登录' : '注册'}
                                 </Button>
                             </form>
                         </Form>
+                        {/* 模式切换入口：切换前清空校验错误，避免上一次的提示残留 */}
                         {inputType === 'login' ? (
                             <div className="text-center text-sm">
                                 没有账号?{' '}

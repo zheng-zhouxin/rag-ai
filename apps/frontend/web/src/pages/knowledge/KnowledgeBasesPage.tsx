@@ -30,8 +30,10 @@ import { useToast } from '../../hooks/use-toast'
 import { ApiRequestError } from '../../services/api'
 import { createKnowledgeBase, deleteKnowledgeBase, listKnowledgeBases, updateKnowledgeBase } from '../../services/knowledge-bases'
 
+// 统一提取接口错误文案，非接口异常时使用兜底提示。
 const getErrorMessage = (error: unknown) => (error instanceof ApiRequestError ? error.message : '请求失败，请稍后重试')
 
+// 卡片上的更新日期只精确到天，不展示具体时间。
 const formatUpdatedDate = (value: string) =>
     new Intl.DateTimeFormat('zh-CN', {
         year: 'numeric',
@@ -39,21 +41,29 @@ const formatUpdatedDate = (value: string) =>
         day: '2-digit',
     }).format(new Date(value))
 
+/**
+ * 知识库列表页：以卡片形式展示每个知识库的文档数、切片数与更新时间，
+ * 支持搜索、创建、编辑与删除，其中创建和编辑复用同一个弹窗表单。
+ */
 export function KnowledgeBasesPage() {
     const [knowledgeBases, setKnowledgeBases] = useState<KnowledgeBase[]>([])
     const [keyword, setKeyword] = useState('')
     const [dialogOpen, setDialogOpen] = useState(false)
+    // 有值表示编辑模式，为空则是新建；弹窗标题与提交接口都由它区分。
     const [editingKnowledgeBase, setEditingKnowledgeBase] = useState<KnowledgeBase | null>(null)
+    // 待删除的知识库，非空即代表删除确认弹窗打开。
     const [deleteTarget, setDeleteTarget] = useState<KnowledgeBase | null>(null)
     const [name, setName] = useState('')
     const [description, setDescription] = useState('')
     const [loading, setLoading] = useState(true)
     const [submitting, setSubmitting] = useState(false)
     const [deleting, setDeleting] = useState(false)
+    // loadError 用于整页加载失败，formError 只在弹窗内提示。
     const [loadError, setLoadError] = useState('')
     const [formError, setFormError] = useState('')
     const { toast } = useToast()
 
+    // 加载逻辑抽成 useCallback，供首次挂载与失败后的「重新加载」共用。
     const loadKnowledgeBases = useCallback(async () => {
         setLoading(true)
         setLoadError('')
@@ -68,16 +78,19 @@ export function KnowledgeBasesPage() {
         }
     }, [])
 
+    // 首次进入页面时加载一次列表。
     useEffect(() => {
         void loadKnowledgeBases()
     }, [loadKnowledgeBases])
 
+    // 卡片搜索按名称过滤，不区分大小写，随输入即时生效。
     const filteredKnowledgeBases = useMemo(() => {
         const normalizedKeyword = keyword.trim().toLocaleLowerCase()
 
         return knowledgeBases.filter(item => item.name.toLocaleLowerCase().includes(normalizedKeyword))
     }, [knowledgeBases, keyword])
 
+    // 清空表单与错误，同时退出编辑模式。
     const resetForm = () => {
         setEditingKnowledgeBase(null)
         setName('')
@@ -85,6 +98,7 @@ export function KnowledgeBasesPage() {
         setFormError('')
     }
 
+    // 仅在真正关闭时重置，避免关闭动画过程中表单内容突然被清空。
     const handleDialogOpenChange = (open: boolean) => {
         setDialogOpen(open)
 
@@ -98,6 +112,7 @@ export function KnowledgeBasesPage() {
         setDialogOpen(true)
     }
 
+    // 编辑入口先把当前值回填到表单，提交时按 editingKnowledgeBase 走更新接口。
     const openEditDialog = (knowledgeBase: KnowledgeBase) => {
         setEditingKnowledgeBase(knowledgeBase)
         setName(knowledgeBase.name)
@@ -106,6 +121,7 @@ export function KnowledgeBasesPage() {
         setDialogOpen(true)
     }
 
+    // 按是否处于编辑模式分流到更新或创建，成功后只做列表局部替换，不整页刷新。
     const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault()
 
@@ -138,6 +154,7 @@ export function KnowledgeBasesPage() {
         }
     }
 
+    // 删除成功后从本地列表移除该卡片，其余数据保持不动。
     const handleDelete = async () => {
         if (!deleteTarget) {
             return
@@ -159,8 +176,10 @@ export function KnowledgeBasesPage() {
     return (
         <WorkspacePage title="知识库">
             <div className="grid gap-6">
+                {/* 顶部：创建入口、知识库总数与名称搜索框 */}
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div className="flex flex-wrap items-center gap-3">
+                        {/* 创建与编辑共用的弹窗：标题、按钮文案与提交行为都随模式变化 */}
                         <Dialog open={dialogOpen} onOpenChange={handleDialogOpenChange}>
                             <Button type="button" onClick={openCreateDialog}>
                                 <Plus aria-hidden="true" />
@@ -246,6 +265,7 @@ export function KnowledgeBasesPage() {
                     </div>
                 </div>
 
+                {/* 列表四态：加载中 / 加载失败 / 有数据 / 空列表 */}
                 {loading ? (
                     <div className="flex min-h-96 items-center justify-center gap-2 text-sm text-muted-foreground">
                         <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
@@ -264,6 +284,7 @@ export function KnowledgeBasesPage() {
                         </CardContent>
                     </Card>
                 ) : filteredKnowledgeBases.length > 0 ? (
+                    // 卡片网格：整卡可点进入详情，操作按钮用 z-20 浮在链接之上
                     <TooltipProvider>
                         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                             {filteredKnowledgeBases.map(item => (
@@ -314,6 +335,7 @@ export function KnowledgeBasesPage() {
                                         </div>
                                     </CardHeader>
                                     <CardContent className="grid gap-4">
+                                        {/* 规模概览：文档数与切片数，末行为最后更新时间 */}
                                         <div className="grid grid-cols-2 gap-3 text-sm">
                                             <div className="flex items-center gap-2 text-muted-foreground">
                                                 <FileText className="size-4" aria-hidden="true" />
@@ -345,6 +367,7 @@ export function KnowledgeBasesPage() {
                 )}
             </div>
 
+            {/* 删除确认弹窗：提示该操作会连带移除知识库下的关联数据 */}
             <Dialog open={Boolean(deleteTarget)} onOpenChange={open => !open && !deleting && setDeleteTarget(null)}>
                 <DialogContent>
                     <DialogHeader>

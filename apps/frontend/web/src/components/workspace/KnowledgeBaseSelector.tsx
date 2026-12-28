@@ -21,15 +21,22 @@ import {
     Toggle,
 } from '../ui'
 
+/** 单次调试最多可参与检索的知识库数量，与后端限制保持一致 */
 const MAX_KNOWLEDGE_BASES = 15
 
+/**
+ * 已选知识库及其权重。
+ * 权重用于多库结果融合排序，权重越高该库命中内容在最终结果中越靠前。
+ */
 export type SelectedKnowledgeBase = {
     knowledgeBase: KnowledgeBase
     weight: number
 }
 
 type KnowledgeBaseSelectorProps = {
+    /** 当前账号可用的全部知识库，用于在添加弹窗中作为候选 */
     knowledgeBases: KnowledgeBase[]
+    /** 已选中的知识库（含权重），顺序即展示顺序 */
     selected: SelectedKnowledgeBase[]
     loading: boolean
     error: string
@@ -37,17 +44,25 @@ type KnowledgeBaseSelectorProps = {
     onRetry: () => void
 }
 
+/**
+ * 检索调试用的知识库选择器（受控组件）。
+ * 自身只维护弹窗开关、候选勾选草稿和权重草稿等临时 UI 状态，
+ * 已选列表与权重结果全部通过 onChange 交给父组件，保证调试参数由父级统一持有。
+ */
 export function KnowledgeBaseSelector({ knowledgeBases, selected, loading, error, onChange, onRetry }: KnowledgeBaseSelectorProps) {
     const [addDialogOpen, setAddDialogOpen] = useState(false)
+    // 添加弹窗内的勾选结果先存草稿，点「添加」才提交，取消则整体丢弃
     const [draftIds, setDraftIds] = useState<number[]>([])
     const [weightTargetId, setWeightTargetId] = useState<number | null>(null)
     const [draftWeight, setDraftWeight] = useState(1)
     const selectedIds = new Set(selected.map(item => item.knowledgeBase.id))
+    // 候选列表排除已选中的项，避免重复添加
     const candidates = knowledgeBases.filter(item => !selectedIds.has(item.id))
     const weightTarget = selected.find(item => item.knowledgeBase.id === weightTargetId)
 
     const handleAddDialogOpenChange = (open: boolean) => {
         setAddDialogOpen(open)
+        // 无论确认还是取消，关闭时清空草稿，避免下次打开残留上次的勾选
         setDraftIds([])
     }
 
@@ -56,6 +71,7 @@ export function KnowledgeBaseSelector({ knowledgeBases, selected, loading, error
             if (!pressed) {
                 return current.filter(id => id !== knowledgeBaseId)
             }
+            // 已选数量与草稿数量之和达到上限后不再追加，保证总数不超限
             if (selected.length + current.length >= MAX_KNOWLEDGE_BASES) {
                 return current
             }
@@ -63,6 +79,7 @@ export function KnowledgeBaseSelector({ knowledgeBases, selected, loading, error
         })
     }
 
+    // 提交添加：草稿中的候选统一以默认权重 1 追加到已选列表末尾
     const handleAdd = () => {
         const additions = knowledgeBases.filter(item => draftIds.includes(item.id)).map(knowledgeBase => ({ knowledgeBase, weight: 1 }))
         onChange([...selected, ...additions])
@@ -74,6 +91,7 @@ export function KnowledgeBaseSelector({ knowledgeBases, selected, loading, error
         setDraftWeight(item.weight)
     }
 
+    // 保存权重：只替换目标知识库的 weight，其余项保持原引用，便于父组件做浅比较
     const handleWeightSave = () => {
         if (!weightTarget) {
             return
@@ -84,6 +102,7 @@ export function KnowledgeBaseSelector({ knowledgeBases, selected, loading, error
 
     return (
         <>
+            {/* 已选知识库列表：标题区展示已选数量，未达上限时才允许继续添加 */}
             <Card className="h-fit gap-3 py-4 shadow-none">
                 <CardHeader className="flex flex-row items-center justify-between gap-3 px-4">
                     <CardTitle className="text-sm">
@@ -104,6 +123,7 @@ export function KnowledgeBaseSelector({ knowledgeBases, selected, loading, error
                         添加
                     </Button>
                 </CardHeader>
+                {/* 四种状态依次为：加载中 → 加载失败可重试 → 尚未选择 → 已选列表 */}
                 <CardContent className="grid gap-2 px-4">
                     {loading ? (
                         <div className="flex items-center justify-center gap-2 py-3 text-xs text-muted-foreground">
@@ -168,6 +188,7 @@ export function KnowledgeBaseSelector({ knowledgeBases, selected, loading, error
                 </CardContent>
             </Card>
 
+            {/* 添加弹窗：列出未选中的知识库，勾选结果先存草稿，确认后才一次性提交 */}
             <Dialog open={addDialogOpen} onOpenChange={handleAddDialogOpenChange}>
                 <DialogContent>
                     <DialogHeader>
@@ -216,6 +237,7 @@ export function KnowledgeBaseSelector({ knowledgeBases, selected, loading, error
                 </DialogContent>
             </Dialog>
 
+            {/* 权重弹窗：以 weightTarget 是否存在控制开关，滑块步长 0.1，上限 1 表示不额外加权 */}
             <Dialog open={Boolean(weightTarget)} onOpenChange={open => !open && setWeightTargetId(null)}>
                 <DialogContent>
                     <DialogHeader>

@@ -1,5 +1,7 @@
+/* Tailwind v4 样式入口：预置样式与主题令牌都由这一句引入 */
 @import 'tailwindcss';
 
+/* 把下方 :root 的 HSL 变量注册成 Tailwind 颜色令牌，才能用 bg-background、text-muted-foreground 等工具类 */
 @theme inline {
     --color-background: hsl(var(--background));
     --color-foreground: hsl(var(--foreground));
@@ -32,6 +34,7 @@
     --color-sidebar-ring: hsl(var(--sidebar-ring));
 }
 
+/* 亮色主题色板：值统一写成「色相 饱和度 亮度」三元组，使用时由 hsl(var(--x)) 或 hsl(var(--x) / alpha) 组合 */
 :root {
     color-scheme: light;
     font-family:
@@ -68,14 +71,17 @@
     --sidebar-accent-foreground: 240 5.9% 10%;
     --sidebar-border: 220 13% 91%;
     --sidebar-ring: 217.2 91.2% 59.8%;
+    /* 圆角基准值，组件内的圆角尺寸由此派生，便于整体调整视觉风格 */
     --radius: 0.5rem;
 }
 
+/* 兜底边框色：组件只写 border 宽度时不会退化成浏览器默认的黑色边框 */
 * {
     box-sizing: border-box;
     border-color: hsl(var(--border));
 }
 
+/* 三处同时限制最小宽度与高度，保证窄屏下页面骨架不被压缩 */
 html,
 body,
 #root {
@@ -90,6 +96,7 @@ body {
     color: hsl(var(--foreground));
 }
 
+/* 关闭移动端点击产生的灰色高亮块，交互反馈交由组件的 hover/active 样式表达 */
 button,
 a,
 select {
@@ -104,6 +111,7 @@ button:disabled {
     cursor: not-allowed;
 }
 
+/* 基础层重置链接样式，链接颜色与下划线由具体使用处决定 */
 @layer base {
     a {
         color: inherit;
@@ -111,14 +119,17 @@ button:disabled {
     }
 }
 
+/* 只允许垂直方向拉伸，避免用户横向拖拽破坏栅格布局 */
 textarea {
     resize: vertical;
 }
 
+/* 选中文本使用主色的低透明度底色，保持与主题一致 */
 ::selection {
     background: hsl(var(--primary) / 0.15);
 }
 
+/* 视觉上隐藏但仍保留在无障碍树中，供读屏软件朗读，常配合图标按钮使用 */
 .sr-only {
     position: absolute;
     width: 1px;

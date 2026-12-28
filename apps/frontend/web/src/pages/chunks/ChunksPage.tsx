@@ -24,6 +24,9 @@ import { useKnowledgeBaseContext } from '../../layouts/knowledge-base-context'
 import { ApiRequestError } from '../../services/api'
 import { deleteChunk, listChunks, listDocuments, updateChunkEnabled } from '../../services/documents'
 
+/**
+ * 列表时间的统一展示格式（zh-CN、24 小时制），把后端返回的 ISO 时间串转成可读文本。
+ */
 const formatDateTime = (value: string) =>
     new Intl.DateTimeFormat('zh-CN', {
         year: 'numeric',
@@ -34,20 +37,29 @@ const formatDateTime = (value: string) =>
         hour12: false,
     }).format(new Date(value))
 
+/**
+ * 切片管理页：按文档筛选、按切片 ID 搜索，并支持启用/禁用与删除单个切片。
+ * 选中的文档 ID 记录在 URL query 上，从文档列表跳转过来时可直接带上筛选条件。
+ */
 export function ChunksPage() {
     const { knowledgeBase } = useKnowledgeBaseContext()
+    // 切片与文档列表一起拉取，文档用于构造筛选下拉项。
     const [chunks, setChunks] = useState<ChunkItem[]>([])
     const [documents, setDocuments] = useState<DocumentItem[]>([])
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState('')
     const [keyword, setKeyword] = useState('')
+    // 待删除的切片，非空即代表确认弹窗打开。
     const [deleteTarget, setDeleteTarget] = useState<ChunkItem | null>(null)
     const [deleting, setDeleting] = useState(false)
+    // 正在切换启用状态的切片 ID，切换期间禁用对应开关以防连点。
     const [updatingChunkId, setUpdatingChunkId] = useState<number | null>(null)
     const [searchParams, setSearchParams] = useSearchParams()
+    // 筛选条件来自 URL，缺失时用 all 表示不过滤文档。
     const documentId = searchParams.get('documentId') ?? 'all'
     const { toast } = useToast()
 
+    // 知识库切换时并行拉取切片与文档；active 标记用于丢弃卸载后返回的响应。
     useEffect(() => {
         let active = true
 
@@ -75,8 +87,10 @@ export function ChunksPage() {
         }
     }, [knowledgeBase.id])
 
+    // 下拉项按名称排序，避免文档增删后顺序跳变。
     const documentOptions = useMemo(() => [...documents].sort((left, right) => left.name.localeCompare(right.name, 'zh-CN')), [documents])
 
+    // 关键词只匹配切片 ID；文档筛选为 all 时不做文档维度过滤。
     const filteredChunks = useMemo(() => {
         const normalizedKeyword = keyword.trim().toLowerCase()
 
@@ -87,6 +101,7 @@ export function ChunksPage() {
         )
     }, [chunks, documentId, keyword])
 
+    // 筛选条件写回 URL（replace 模式），刷新页面后仍能保持当前文档筛选。
     const handleDocumentChange = (value: string) => {
         if (value === 'all') {
             setSearchParams({}, { replace: true })
@@ -95,6 +110,7 @@ export function ChunksPage() {
         }
     }
 
+    // 删除成功后只剔除本地记录，不重新拉取整页数据。
     const handleDelete = async () => {
         if (!deleteTarget) {
             return
@@ -117,6 +133,7 @@ export function ChunksPage() {
         }
     }
 
+    // 用接口返回的对象覆盖本地记录，保证开关状态与服务端一致。
     const handleEnabledChange = async (chunk: ChunkItem, enabled: boolean) => {
         setUpdatingChunkId(chunk.id)
         try {
@@ -135,10 +152,12 @@ export function ChunksPage() {
 
     return (
         <div className="flex h-full min-h-0 min-w-0 flex-col gap-6">
+            {/* 顶部工具条：切片总数 + 文档筛选 + 切片 ID 搜索 */}
             <div className="flex shrink-0 flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                 <span className="text-sm text-muted-foreground">共 {filteredChunks.length} 个切片</span>
 
                 <div className="grid w-full gap-2 sm:grid-cols-2 xl:w-auto xl:grid-cols-[14rem_16rem]">
+                    {/* 文档筛选：选中值直接映射到 URL query，all 表示全部文档 */}
                     <Select value={documentId} onValueChange={handleDocumentChange}>
                         <SelectTrigger aria-label="筛选文档" className="min-w-0">
                             <SelectValue placeholder="筛选文档" />
@@ -166,6 +185,7 @@ export function ChunksPage() {
                 </div>
             </div>
 
+            {/* 列表四态：加载中 / 加载失败 / 无匹配结果 / 正常渲染 */}
             {loading ? (
                 <div className="flex min-h-0 flex-1 items-center justify-center gap-2 rounded-lg border text-sm text-muted-foreground">
                     <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
@@ -182,6 +202,7 @@ export function ChunksPage() {
                 </div>
             ) : (
                 <div role="list" aria-label="切片列表" className="min-h-0 min-w-0 flex-1 overflow-y-auto rounded-lg border bg-background">
+                    {/* 单条切片：头部是序号与操作区，正文保留原始换行，底部是来源等元信息 */}
                     {filteredChunks.map(chunk => (
                         <article key={chunk.id} role="listitem" className="group grid min-w-0 gap-3 border-b p-3 last:border-b-0 sm:p-4">
                             <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
@@ -190,6 +211,7 @@ export function ChunksPage() {
                                     <span className="h-3 w-px bg-border" aria-hidden="true" />
                                     <span className="text-muted-foreground">{chunk.charCount} 个字符</span>
                                 </div>
+                                {/* 操作区在桌面端默认隐藏，悬停或键盘聚焦时才浮现 */}
                                 <div className="flex shrink-0 items-center gap-2 rounded-md border bg-background p-0.5 opacity-100 shadow-sm transition-opacity sm:pointer-events-none sm:opacity-0 sm:group-hover:pointer-events-auto sm:group-hover:opacity-100 sm:group-focus-within:pointer-events-auto sm:group-focus-within:opacity-100">
                                     <label className="flex items-center px-1.5">
                                         <Switch
@@ -229,6 +251,7 @@ export function ChunksPage() {
                 </div>
             )}
 
+            {/* 删除确认弹窗：删除进行中不允许通过遮罩或按钮提前关闭 */}
             <Dialog open={Boolean(deleteTarget)} onOpenChange={open => !open && !deleting && setDeleteTarget(null)}>
                 <DialogContent>
                     <DialogHeader>

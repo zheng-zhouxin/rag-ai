@@ -2,6 +2,7 @@ import * as React from 'react'
 
 import { cn } from '../../lib/utils'
 
+/** 多行文本输入框，样式与 Input 对齐，可通过 className 覆盖高度与尺寸。 */
 function Textarea({ className, ...props }: React.ComponentProps<'textarea'>) {
     return (
         <textarea

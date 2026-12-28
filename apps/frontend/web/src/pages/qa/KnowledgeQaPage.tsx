@@ -13,8 +13,14 @@ import { useKnowledgeBaseSelection } from '../../hooks/use-knowledge-base-select
 import { ApiRequestError } from '../../services/api'
 import { streamKnowledgeBase } from '../../services/knowledge-qa'
 
+/**
+ * 助手消息的流式阶段：检索 -> 思考 -> 生成回答，done 与 error 为终态。
+ */
 type AssistantStage = 'retrieving' | 'reasoning' | 'answering' | 'done' | 'error'
 
+/**
+ * 会话中的一条消息：用户消息只有文本，助手消息额外携带检索来源、思考过程、当前阶段与统计信息。
+ */
 type ChatMessage = {
     id: number
     role: 'user' | 'assistant'
@@ -27,10 +33,15 @@ type ChatMessage = {
     retrievalCompleted?: boolean
 }
 
+// 统一把接口异常转成可展示的文案。
 const getErrorMessage = (error: unknown) => (error instanceof ApiRequestError ? error.message : '请求失败，请稍后重试')
 
+// 去掉回答末尾追加的「[资料 1，资料 2]」引用串，避免与下方的来源统计重复。
 const stripTrailingSourceCitation = (text: string) => text.replace(/\s*\[(?:资料\s*\d+(?:\s*[,，]\s*资料\s*\d+)*)\]\s*$/u, '')
 
+/**
+ * 流程折叠面板的入参：图标、标题、折叠时仍展示的摘要行与展开后的内容。
+ */
 type ProcessPanelProps = {
     icon: typeof Database
     title: string
@@ -39,6 +50,10 @@ type ProcessPanelProps = {
     defaultOpen?: boolean
 }
 
+/**
+ * 可折叠的过程面板：用来承载「知识库搜索」「深度思考」这类中间步骤，
+ * defaultOpen 决定初始展开状态，展开与否只影响本地 UI，不触发请求。
+ */
 function ProcessPanel({ icon: Icon, title, summary, children, defaultOpen = true }: ProcessPanelProps) {
     const [open, setOpen] = useState(defaultOpen)
 
@@ -68,9 +83,14 @@ function ProcessPanel({ icon: Icon, title, summary, children, defaultOpen = true
     )
 }
 
+/**
+ * 检索过程展示：列出本次命中的切片及得分，单条可展开查看原文。
+ */
 function RetrievalProcess({ query, sources, state }: { query: string; sources: RetrievalResult[]; state: 'loading' | 'done' | 'error' }) {
+    // 记录一组已展开的切片 ID，允许多条结果同时展开。
     const [expandedSourceIds, setExpandedSourceIds] = useState<Set<number>>(new Set())
 
+    // Set 需要换成新实例才会触发重渲染，因此每次都基于旧集合拷贝。
     const toggleSource = (chunkId: number) => {
         setExpandedSourceIds(current => {
             const next = new Set(current)
@@ -84,6 +104,7 @@ function RetrievalProcess({ query, sources, state }: { query: string; sources: R
     }
 
     return (
+        // key 取 state：状态切换时重建面板，让默认展开状态跟随最新阶段。
         <ProcessPanel
             key={state}
             icon={Database}
@@ -157,19 +178,26 @@ function RetrievalProcess({ query, sources, state }: { query: string; sources: R
     )
 }
 
+/**
+ * 助手消息：按阶段依次渲染检索结果、思考过程与答案，结束时补充耗时与 token 统计。
+ */
 function AssistantMessage({ message }: { message: ChatMessage }) {
     const sources = message.sources ?? []
     const stage = message.stage ?? 'done'
+    // 检索区状态由阶段与 retrievalCompleted 共同推导，避免结论早于检索完成。
     const retrievalState = stage === 'retrieving' ? 'loading' : message.retrievalCompleted ? 'done' : 'error'
     const reasoning = message.thinking ?? ''
     const reasoningActive = stage === 'reasoning'
+    // 进入生成阶段后才展示答案区，避免空文本闪烁。
     const answerVisible = stage === 'answering' || stage === 'done' || stage === 'error'
     const formatDuration = (durationMs: number) => (durationMs >= 1000 ? `${(durationMs / 1000).toFixed(2)}s` : `${durationMs}ms`)
 
     return (
         <div className="flex items-start">
             <div className="grid w-full min-w-0 gap-3">
+                {/* 检索过程：始终展示，代表本次回答的依据来源 */}
                 <RetrievalProcess query={message.query ?? ''} sources={sources} state={retrievalState} />
+                {/* 思考过程：检索完成后才出现，思考中默认展开，结束自动收起 */}
                 {message.retrievalCompleted && (
                     <ProcessPanel
                         key={reasoningActive ? 'reasoning' : 'complete'}
@@ -201,6 +229,7 @@ function AssistantMessage({ message }: { message: ChatMessage }) {
                         )}
                     </ProcessPanel>
                 )}
+                {/* 答案区：生成中先给占位提示，结束后追加来源说明与耗时统计 */}
                 {answerVisible && (
                     <div className="grid gap-3 px-1">
                         {stage === 'answering' && !message.content ? (
@@ -233,6 +262,10 @@ function AssistantMessage({ message }: { message: ChatMessage }) {
     )
 }
 
+/**
+ * 知识问答页：左侧配置知识库与检索参数，右侧以对话形式流式输出回答。
+ * 每次提问成对追加一条用户消息与一条助手占位消息，助手消息的内容由流式事件持续更新。
+ */
 export function KnowledgeQaPage() {
     const {
         knowledgeBases,
@@ -247,15 +280,19 @@ export function KnowledgeQaPage() {
     const [rerank, setRerank] = useState(false)
     const [rerankModel, setRerankModel] = useState<string>(RERANK_MODELS[0].value)
     const [query, setQuery] = useState('')
+    // 消息按提交顺序追加，助手消息在流式过程中被就地替换更新。
     const [messages, setMessages] = useState<ChatMessage[]>([])
+    // loading 期间禁止再次提问，保证同一时间只处理一条流。
     const [loading, setLoading] = useState(false)
     const [error, setError] = useState('')
 
+    // 切换知识库后清空错误提示，下一次提问即使用新的知识库组合。
     const handleKnowledgeBasesChange = (selected: SelectedKnowledgeBase[]) => {
         updateSelectedKnowledgeBases(selected)
         setError('')
     }
 
+    // Enter 直接发送、Shift+Enter 换行；输入法组词过程中不拦截，避免误发送。
     const handleQueryKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
         if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
             event.preventDefault()
@@ -263,6 +300,7 @@ export function KnowledgeQaPage() {
         }
     }
 
+    // 校验通过后先在本地插入消息占位，再发起流式请求，让界面立刻有反馈。
     const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault()
         const question = query.trim()
@@ -271,6 +309,7 @@ export function KnowledgeQaPage() {
             return
         }
 
+        // 用时间戳生成一对 ID，同一毫秒内产生的两条消息也能区分。
         const messageId = Date.now()
         const assistantMessageId = messageId + 1
         setMessages(currentMessages => [
@@ -310,9 +349,11 @@ export function KnowledgeQaPage() {
                     }
                     setMessages(currentMessages =>
                         currentMessages.map(message => {
+                            // 只更新本次请求对应的助手消息，用户消息与历史消息原样返回。
                             if (message.id !== assistantMessageId) {
                                 return message
                             }
+                            // 检索事件：回填命中的切片，并把阶段推进到思考。
                             if (streamEvent.type === 'retrieval') {
                                 return {
                                     ...message,
@@ -322,6 +363,7 @@ export function KnowledgeQaPage() {
                                     retrievalCompleted: true,
                                 }
                             }
+                            // 思考增量：单纯追加，前端不做额外解析。
                             if (streamEvent.type === 'reasoning_delta') {
                                 return {
                                     ...message,
@@ -329,6 +371,7 @@ export function KnowledgeQaPage() {
                                     stage: 'reasoning',
                                 }
                             }
+                            // 回答增量：拼接后顺手去掉末尾的资料引用标记。
                             if (streamEvent.type === 'answer_delta') {
                                 return {
                                     ...message,
@@ -336,15 +379,18 @@ export function KnowledgeQaPage() {
                                     stage: 'answering',
                                 }
                             }
+                            // 结束事件：记录耗时与 token 统计，消息进入完成态。
                             if (streamEvent.type === 'done') {
                                 return { ...message, stage: 'done', stats: streamEvent.stats }
                             }
+                            // 其余类型视为错误事件，直接把错误文案渲染成回答内容。
                             return { ...message, content: streamEvent.message, stage: 'error' }
                         })
                     )
                 }
             )
         } catch (requestError) {
+            // 请求整体失败时同样回写到助手消息上，保持对话结构完整。
             const message = getErrorMessage(requestError)
             setError(message)
             setMessages(currentMessages =>
@@ -358,6 +404,7 @@ export function KnowledgeQaPage() {
     return (
         <WorkspacePage title="知识问答" contentClassName="p-0 sm:p-0">
             <div className="grid min-h-[calc(100dvh-4rem)] gap-0 lg:h-[calc(100dvh-4rem)] lg:min-h-0 lg:grid-cols-[26rem_auto_minmax(0,1fr)]">
+                {/* 左侧：知识库选择、检索参数与 API 调用面板 */}
                 <aside className="grid content-start gap-3 p-4 sm:p-6 lg:min-h-0 lg:overflow-y-auto lg:py-6 lg:pr-4 lg:pl-6">
                     <KnowledgeBaseSelector
                         knowledgeBases={knowledgeBases}
@@ -367,6 +414,7 @@ export function KnowledgeQaPage() {
                         onChange={handleKnowledgeBasesChange}
                         onRetry={reloadKnowledgeBases}
                     />
+                    {/* 检索参数：本次问答使用的返回条数、相似度阈值与重排设置 */}
                     <RetrievalSettingsPanel
                         topK={topK}
                         minScore={minScore}
@@ -401,9 +449,11 @@ export function KnowledgeQaPage() {
                 <Separator className="lg:hidden" />
                 <Separator orientation="vertical" className="hidden lg:block" />
 
+                {/* 右侧对话区：消息列表单独滚动，输入框固定在底部 */}
                 <section className="flex min-h-[42rem] min-w-0 flex-col overflow-hidden bg-muted/40 lg:h-full lg:min-h-0">
                     <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
                         <div className="mx-auto flex w-full max-w-3xl flex-col gap-5">
+                            {/* 空态引导：还没有任何消息时展示 */}
                             {messages.length === 0 ? (
                                 <div className="grid min-h-80 flex-1 place-items-center text-center">
                                     <div className="grid max-w-sm place-items-center gap-3">
@@ -417,6 +467,7 @@ export function KnowledgeQaPage() {
                                     </div>
                                 </div>
                             ) : (
+                                // 用户消息右对齐；助手消息交给 AssistantMessage 做结构化渲染
                                 messages.map(message => {
                                     if (message.role === 'assistant') {
                                         return <AssistantMessage key={message.id} message={message} />
@@ -434,6 +485,7 @@ export function KnowledgeQaPage() {
                         </div>
                     </div>
 
+                    {/* 输入区：Enter 发送，展示字数统计与请求错误 */}
                     <form className="shrink-0 px-4 pb-4 sm:px-6 sm:pb-6" onSubmit={event => void handleSubmit(event)}>
                         <div className="mx-auto grid w-full max-w-3xl gap-2 rounded-lg border bg-card p-3 shadow-sm">
                             <label className="sr-only" htmlFor="qa-query">

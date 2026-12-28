@@ -1,12 +1,15 @@
 <!doctype html>
 <html lang="en">
     <head>
+        <!-- 基础元信息：UTF-8 编码、移动端视口声明，以及浏览器标签页标题 -->
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
         <title>ZZX RAG 知识库</title>
     </head>
     <body>
+        <!-- React 挂载点：main.tsx 通过 createRoot 找到该节点并渲染整个应用 -->
         <div id="root"></div>
+        <!-- 模块脚本入口，Vite 据此解析依赖，构建时替换为带哈希的静态资源 -->
         <script type="module" src="/src/main.tsx"></script>
     </body>
 </html>

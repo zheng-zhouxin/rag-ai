@@ -4,6 +4,14 @@ import * as React from 'react'
 
 import { cn } from '../../lib/utils'
 
+/**
+ * 徽标样式变体：
+ * - default：主色实心，用于强调主状态；
+ * - secondary：次级灰底，用于一般标记；
+ * - destructive：危险色，用于错误 / 删除类提示；
+ * - outline：仅描边，用于弱化的分类标签。
+ * [a&] 前缀让徽标以链接形式渲染时也具备悬停反馈。
+ */
 const badgeVariants = cva(
     'inline-flex w-fit shrink-0 items-center justify-center gap-1 overflow-hidden rounded-md border px-2 py-0.5 text-xs font-medium whitespace-nowrap transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 [&>svg]:pointer-events-none [&>svg]:size-3',
     {
@@ -26,7 +34,12 @@ type BadgeProps = React.ComponentProps<'span'> &
         asChild?: boolean
     }
 
+/**
+ * 小型状态标记。默认渲染为 span；传入 asChild 时把样式合并到子节点
+ * （例如让它成为可点击的链接），此时由子节点决定标签语义。
+ */
 function Badge({ className, variant, asChild = false, ...props }: BadgeProps) {
+    // asChild 走 Slot 透传 class，避免额外包一层 dom 节点
     const Comp = asChild ? Slot : 'span'
 
     return <Comp className={cn(badgeVariants({ variant }), className)} {...props} />

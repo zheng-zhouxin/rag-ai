@@ -5,10 +5,14 @@ import * as React from 'react'
 
 import { cn } from '../../lib/utils'
 
+/** 抽屉根组件，等价于 Radix Dialog.Root；受控用法传 open + onOpenChange。 */
 const Sheet = SheetPrimitive.Root
+/** 关闭抽屉的触发器，本身不渲染 DOM，通常配合 asChild 包裹自定义按钮。 */
 const SheetClose = SheetPrimitive.Close
+/** 把遮罩与面板传送到 body 末尾，避免被父级 overflow / transform 裁剪。 */
 const SheetPortal = SheetPrimitive.Portal
 
+/** 全屏半透明遮罩，借助 data-state 在打开/关闭时做透明度过渡。 */
 const SheetOverlay = React.forwardRef<
     React.ElementRef<typeof SheetPrimitive.Overlay>,
     React.ComponentPropsWithoutRef<typeof SheetPrimitive.Overlay>
@@ -24,6 +28,10 @@ const SheetOverlay = React.forwardRef<
 ))
 SheetOverlay.displayName = SheetPrimitive.Overlay.displayName
 
+/**
+ * 抽屉面板的变体样式。
+ * side 决定面板贴边位置与滑入方向：top/bottom 为横向铺满，left/right 为纵向满高。
+ */
 const sheetVariants = cva('fixed z-50 bg-background shadow-lg transition-transform duration-200 ease-in-out', {
     variants: {
         side: {
@@ -38,13 +46,16 @@ const sheetVariants = cva('fixed z-50 bg-background shadow-lg transition-transfo
     },
 })
 
+/** 抽屉内容属性：在 Radix Content 的 props 上补充 side 变体。 */
 interface SheetContentProps extends React.ComponentPropsWithoutRef<typeof SheetPrimitive.Content>, VariantProps<typeof sheetVariants> {}
 
+/** 抽屉内容面板，默认从右侧滑入，并内置右上角关闭按钮。 */
 const SheetContent = React.forwardRef<React.ElementRef<typeof SheetPrimitive.Content>, SheetContentProps>(
     ({ side = 'right', className, children, ...props }, ref) => (
         <SheetPortal>
             <SheetOverlay />
             <SheetPrimitive.Content ref={ref} className={cn(sheetVariants({ side }), className)} {...props}>
+                {/* 业务内容由使用者传入，关闭按钮固定在面板右上角 */}
                 {children}
                 <SheetPrimitive.Close className="absolute right-4 top-4 rounded-sm opacity-70 outline-none transition-opacity hover:opacity-100 focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none">
                     <Cross2Icon className="size-4" />
@@ -56,6 +67,7 @@ const SheetContent = React.forwardRef<React.ElementRef<typeof SheetPrimitive.Con
 )
 SheetContent.displayName = SheetPrimitive.Content.displayName
 
+/** 抽屉标题，Radix 要求提供以保证无障碍可读性，视觉隐藏时加 sr-only。 */
 const SheetTitle = React.forwardRef<
     React.ElementRef<typeof SheetPrimitive.Title>,
     React.ComponentPropsWithoutRef<typeof SheetPrimitive.Title>
@@ -64,6 +76,7 @@ const SheetTitle = React.forwardRef<
 ))
 SheetTitle.displayName = SheetPrimitive.Title.displayName
 
+/** 抽屉描述文本，与标题一样用于补充 aria-describedby 的无障碍信息。 */
 const SheetDescription = React.forwardRef<
     React.ElementRef<typeof SheetPrimitive.Description>,
     React.ComponentPropsWithoutRef<typeof SheetPrimitive.Description>

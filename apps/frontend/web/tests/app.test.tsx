@@ -1,17 +1,31 @@
+/**
+ * App 级集成测试：用自建的 fetch 替身替换网络层，在真实路由、状态与组件树之上验证用户可见行为。
+ * 断言统一走可访问性角色（role / label / name），与实现细节解耦；前置条件通过 localStorage 登录态、
+ * window.innerWidth 视口宽度和 history 初始路由来控制，每个用例都从同一份干净状态起步。
+ */
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { App } from '../src/App'
 import { currentUser } from '../src/services/auth'
 
+// 全局 fetch 替身：beforeEach 中重新装载实现，用例可通过 mock.calls 反查真实发出的请求与负载。
 const fetchMock = vi.fn<typeof fetch>()
 
+/**
+ * 构造普通 JSON 响应，统一携带 Content-Type，供 service 层的 response.json() 正常解析。
+ * @param status 用于模拟 201 创建成功等非 200 状态。
+ */
 const jsonResponse = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), {
         status,
         headers: { 'Content-Type': 'application/json' },
     })
 
+/**
+ * 构造 text/event-stream 响应：把每个事件按 SSE 帧格式（event: + data: 加空行）依次写入可读流，
+ * 用来驱动知识问答页对检索结果、思考过程、回答增量与统计信息的流式渲染。
+ */
 const sseResponse = (events: Array<Record<string, unknown>>) => {
     const encoder = new TextEncoder()
     return new Response(
@@ -27,6 +41,7 @@ const sseResponse = (events: Array<Record<string, unknown>>) => {
     )
 }
 
+// 用例共享的固定数据：知识库、切片、文档各一份，字段顺序与后端 DTO 对齐，便于直接比对渲染结果。
 const initialKnowledgeBase = {
     id: 1,
     name: '张三',
@@ -69,21 +84,29 @@ const initialDocument = {
     updatedAt: '2026-08-03T08:00:00.000Z',
 }
 
+/**
+ * 用例的公共前置：重置 fetch 替身与内存数据集，安装按 URL 分派的 mock 实现，并清空登录态、
+ * 固定桌面视口（1024px）与根路由；个别用例再按需覆盖 token、视口或初始路径。
+ */
 describe('App', () => {
+    // 用例间可变的后端状态：文档、切片与服务调用集合由 mock 直接读写，模拟服务端的状态推进。
     let mockDocuments: Array<Record<string, unknown>>
     let mockChunks: Array<Record<string, unknown>>
     let mockServiceCalls: Array<Record<string, unknown>>
 
     beforeEach(() => {
         fetchMock.mockReset()
+        // 默认无文档、各含一条初始切片，需要多文档或多切片的用例自行追加。
         mockDocuments = []
         mockChunks = [initialChunk]
         mockServiceCalls = []
         fetchMock.mockImplementation(async (input, init) => {
+            // 统一归一化 URL：兼容 string / URL / Request 三种 fetch 入参形式，后续按结尾或正则分派。
             const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
             const method = init?.method ?? 'GET'
             const requestBody = typeof init?.body === 'string' ? (JSON.parse(init.body) as Record<string, string>) : undefined
 
+            // 认证域：注册与登录都回显请求中的用户名，登录额外返回固定 access_token，便于断言本地会话写入。
             if (url.endsWith('/api/user/register') && requestBody) {
                 return jsonResponse({ data: { id: 1, username: requestBody.username }, success: true })
             }
@@ -102,6 +125,7 @@ describe('App', () => {
             if (url.endsWith('/api/currentUser')) {
                 return jsonResponse({ data: { id: 1, username: 'demo-user' }, success: true })
             }
+            // 服务调用域：列表按 capability 过滤，创建后写入内存集合并固定返回 svc-1，供后续 API Key 子路由定位父级。
             if (url.includes('/api/service-calls?capability=') && method === 'GET') {
                 const capability = new URL(url, window.location.origin).searchParams.get('capability')
                 return jsonResponse({ data: mockServiceCalls.filter(serviceCall => serviceCall.capability === capability), success: true })
@@ -120,6 +144,7 @@ describe('App', () => {
                 mockServiceCalls.unshift(serviceCall)
                 return jsonResponse({ data: serviceCall, success: true }, 201)
             }
+            // API Key：首个返回 mk_test_key，之后按序号追加后缀，便于断言新生成的 Key 与旧 Key 互不覆盖。
             const serviceApiKeyMatch = url.match(/\/api\/service-calls\/(svc-\d+)\/api-keys$/)
             if (serviceApiKeyMatch && method === 'POST' && requestBody) {
                 const serviceCall = mockServiceCalls.find(item => item.id === serviceApiKeyMatch[1])
@@ -138,6 +163,7 @@ describe('App', () => {
                 }
                 return jsonResponse({ data: apiKey, success: true }, 201)
             }
+            // 知识库域：创建固定返回 id=2，列表恒为初始知识库，使“共 N 个知识库”的计数断言稳定可预期。
             if (url.endsWith('/api/knowledge-bases') && method === 'POST' && requestBody) {
                 return jsonResponse(
                     {
@@ -172,6 +198,7 @@ describe('App', () => {
             if (url.endsWith('/api/knowledge-bases/2') && method === 'DELETE') {
                 return jsonResponse({ data: { id: 2 }, success: true })
             }
+            // 文档域：列表读内存集合；上传接收 multipart，用文件名/类型/大小回填文档，初始状态为 pending。
             if (url.endsWith('/api/knowledge-bases/1/documents') && method === 'GET') {
                 return jsonResponse({ data: mockDocuments, success: true })
             }
